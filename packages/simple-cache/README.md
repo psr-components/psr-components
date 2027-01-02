@@ -1,6 +1,10 @@
 # psr-components/simple-cache
 
-A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool. Over the pools from [psr-components/cache](https://github.com/psr-components/cache) it reads and writes values directly, without building PSR-6 items. It's faster than symfony/cache's `Psr16Cache` on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#simple-cache)).
+**A PSR-16 cache for PHP 8.5 over any PSR-6 pool.** Over the pools of [psr-components/cache](https://github.com/psr-components/cache) it reads and writes values directly, without building PSR-6 items.
+
+- **Fast.** `set()` takes 0.48 μs, against 0.90 μs for symfony/cache's `Psr16Cache`. It is faster on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#simple-cache)).
+- **All or nothing.** `setMultiple()` checks every value first, so one bad value writes nothing.
+- **A fake with a clock.** `FakeSimpleCache` behaves like `SimpleCache`, takes a `FakeClock`, and asserts on what your code wrote, deleted, and cleared.
 
 ## Installation
 
@@ -20,7 +24,7 @@ $cache->set('forecast.oslo', $forecast, 600);
 $forecast = $cache->get('forecast.oslo');
 ```
 
-With no pool, `new SimpleCache()` keeps the 1,000 most recently used entries in memory for the life of the process.
+With no pool, `new SimpleCache()` keeps the 1,000 most recently used entries in the process.
 
 ## Usage
 
@@ -47,7 +51,7 @@ $weather->forecast('Oslo');
 $cache->assertWritten('forecast.Oslo', fn (Written $written): bool => $written->expiresAt !== null, times: 1);
 ```
 
-`FakeSimpleCache` behaves like `SimpleCache` and also offers `assertNotWritten()`, `assertNothingWritten()`, `assertDeleted()` and `assertCleared()`.
+`FakeSimpleCache` behaves like `SimpleCache` and also has `assertNotWritten()`, `assertNothingWritten()`, `assertDeleted()` and `assertCleared()`.
 
 ## Errors
 

@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/http-handlers
 
-PSR-15 middleware for PHP 8.5. `Pipeline` runs middleware objects, closures, and container IDs that are resolved only when a request reaches them, and `Emitter` sends the response through PHP's SAPI.
+**A PSR-15 pipeline for PHP 8.5 that resolves middleware only when a request reaches it.** `Pipeline` runs middleware objects, closures, and container IDs. `Emitter` sends the response through PHP's SAPI.
 
 ### Quickstart
 
@@ -31,13 +31,13 @@ The container builds `ErrorPages` and `Router` when a request first reaches them
 
 ### Usage
 
-- The constructor checks every entry, without calling the container, and throws `InvalidMiddleware` with the entry's position. The pipeline keeps nothing the container returns, so the container decides how long middleware lives.
+- The pipeline keeps nothing the container returns, so the container decides how long middleware lives.
 - Without a fallback, a request that every middleware passes on throws `RequestNotHandled`.
-- `pipe()` returns a new pipeline with more middleware at the end. A pipeline is also middleware, so a group such as `new Pipeline([RequireLogin::class, RequireAdmin::class], container: $container)` can be an entry in another, at no cost per request.
-- A pipeline holds no per-request state, so one instance can serve every request in a long-running worker or across fibers.
-- `Emitter::emit()` sends nothing and throws `HeadersAlreadySent` when output has already started or an output buffer holds content.
-- It also throws `InvalidResponse` before sending a header that could split the response, a `Status` header that CGI servers read as the status, or a reason phrase with a control character, which matters for responses from PSR-7 libraries that don't validate.
-- Response headers replace any of the same name set with `header()`, except `Set-Cookie`, which is added, so PHP's session cookie survives.
+- `pipe()` returns a new pipeline with more middleware at the end.
+- A pipeline is also middleware, so a group such as `new Pipeline([RequireLogin::class, RequireAdmin::class], container: $container)` can be an entry in another pipeline, at no cost per request.
+- `Emitter::emit()` sends nothing and throws `HeadersAlreadySent` when output has started or an output buffer holds content.
+- `emit()` throws `InvalidResponse` before it sends a header that could split the response, a `Status` header that CGI servers read as the status, or a reason phrase with a control character.
+- A response header replaces any header of the same name set with `header()`. `Set-Cookie` is added instead, so PHP's session cookie survives.
 - `emit()` sends no body for 1xx, 204, and 304 responses. It doesn't add `Content-Length`, drop bodies for `HEAD`, serve ranges, or compress.
 
 ### Testing
@@ -56,7 +56,7 @@ new RequireLogin()->process(new ServerRequest('GET', '/account')->withAttribute(
 $next->assertHandled('GET /account', times: 1);
 </code-snippet>
 
-`assertHandled()` and `assertNotHandled()` take a pattern such as `"POST /orders/*"` or a closure, and `assertNothingHandled()` takes nothing; a failed assertion throws `AssertionFailed`, and one that can never pass throws `InvalidExpectation`.
+`assertHandled()` and `assertNotHandled()` take a pattern such as `"POST /orders/*"` or a closure, and `assertNothingHandled()` takes nothing. A failed assertion throws `Testing\AssertionFailed`, an `AssertionError`. An assertion that can never pass throws `Testing\InvalidExpectation`.
 
 ### Best practices
 

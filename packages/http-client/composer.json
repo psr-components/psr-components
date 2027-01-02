@@ -1,6 +1,6 @@
 {
   "name": "psr-components/http-client",
-  "description": "PSR-18 HTTP client for PHP 8.5: HTTP/1.1 and HTTP/2 on native sockets, opt-in HTTP/3 over QUIC, safe redirects, concurrent requests, retries, a circuit breaker and a fake for tests.",
+  "description": "PSR-18 HTTP client for PHP 8.5 that speaks HTTP/1.1, HTTP/2 and HTTP/3 without ext-curl: safe redirects, concurrent requests, retries, a circuit breaker and a fake for tests.",
   "license": [
     "MIT",
     "Apache-2.0"
@@ -15,10 +15,13 @@
     "http3",
     "quic",
     "tls",
+    "sockets",
     "concurrency",
     "retry",
     "circuit-breaker",
-    "fake"
+    "fake",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

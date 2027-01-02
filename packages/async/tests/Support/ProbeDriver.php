@@ -59,6 +59,12 @@ final class ProbeDriver implements Driver
     }
 
     #[Override]
+    public function flagged(mixed $stream): ?bool
+    {
+        return null;
+    }
+
+    #[Override]
     public function operations(): Operations
     {
         return $this->operations ??= new StreamOperations();

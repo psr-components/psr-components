@@ -1,66 +1,192 @@
 # Guidance for coding agents
 
-This file provides guidance to coding agents when working with code in this repository.
-
 ## What this repository is
 
-The psr-components monorepo (`github.com/psr-components/psr-components`). Each directory in `packages/` is one Composer package. Every package with code implements a PSR except `async`, a Fiber runtime with structured concurrency, and `dns`, a non-blocking DNS resolver whose own interfaces are a candidate for a PSR, which implement none. After every check passes on a push to `main` or a tag, CI splits every published package into the read-only repository `github.com/psr-components/<name>`, which Packagist reads. Changes land here, never in a split repository.
+The psr-components monorepo (`github.com/psr-components/psr-components`). Each directory in `packages/` is one Composer package. Each package with code implements a PSR, with two exceptions: `async`, a Fiber runtime with structured concurrency, and `dns`, a non-blocking DNS resolver whose interfaces are a candidate for a PSR.
 
-CI's Coverage job checks the Clover report with Coverlint, and the `Coverage report` workflow (`coverage-report.yml`) publishes the badge, pull request comments and a per-file report to the `coverlint` branch.
+After every check passes on a push to `main` or a tag, CI splits each published package into the read-only repository `github.com/psr-components/<name>`, which Packagist reads. Change code here, never in a split repository.
 
-The design specification and implementation plans live in `docs/superpowers/`, which is git-ignored: they exist only in the maintainer's working copy.
+The CI Coverage job checks the Clover report with Coverlint. The `Coverage report` workflow (`coverage-report.yml`) publishes the badge, pull request comments and a per-file report to the `coverlint` branch.
+
+Design specifications and plans are in `docs/superpowers/`, which is git-ignored.
 
 ## Commands
 
-Run everything from the repository root with PHP 8.5 and Vale (`mise.toml` pins both; run `mise trust && mise install` once per checkout).
+Run each command from the repository root with PHP 8.5 and Vale. `mise.toml` pins both: run `mise trust && mise install` once per checkout.
 
-- `composer check` - manifest checks, validator, documentation checks, linters and tests; CI runs the same
-- `composer docs` - documentation checks: the Vale prose linter (`composer docs:lint`), relative links and anchors (`composer docs:links`), and whether `llms.txt`, `llms-full.txt` and the Laravel Boost guidelines are current
-- `composer docs:llms` - regenerate `llms.txt` and `llms-full.txt` (each package's README, `docs/*.md` and an API reference generated from `src/`) and each package's Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`, from its README); commit them after any change to a README, a docs file, or a public signature
-- `php tools/bin/docs links --external` - also check external URLs (CI does this weekly)
-- `composer test` - Pest, failing on risky tests, warnings, and deprecations; a php.ini that sets `openssl.cafile` or `openssl.capath` (Homebrew's does) makes the trust tests fail unless Pest runs with both set to empty (`php -d openssl.cafile= -d openssl.capath= vendor/bin/pest`)
-- `composer test:coverage` - Pest with coverage, requires 100% (needs pcov or Xdebug) and writes a Clover report to `build/coverage/clover.xml`
-- `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer (dry runs)
-- `composer lint:composer` - `composer validate --strict` and `composer normalize --dry-run` on the root and every package and extension manifest
+- `composer check` - every check CI runs: manifests, validator, documentation, linters, and tests
+- `composer docs` - Vale (`composer docs:lint`), relative links and anchors (`composer docs:links`), and that the generated files are current
+- `composer docs:llms` - regenerate `llms.txt`, `llms-full.txt` and each package's Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`); run it and commit the result after a change to a README, a docs file, or a public signature
+- `php tools/bin/docs links --external` - also check external URLs; CI does this weekly
+- `composer test` - Pest; risky tests, warnings, and deprecations fail
+- `composer test:coverage` - Pest with coverage; requires 100% and pcov or Xdebug, and writes `build/coverage/clover.xml`
+- `composer lint` - PHPStan (max, strict rules), Psalm (level 1), Rector and php-cs-fixer, as dry runs
+- `composer lint:composer` - `composer validate --strict` and `composer normalize --dry-run` on every manifest
 - `composer lint:fix` - normalize every manifest, then apply Rector and php-cs-fixer
-- `composer monorepo:validate` - check every package and every extension against the suite's packaging rules
-- `composer fuzz -- <hpack|frames|link|chunked|uri|tls13|x509|quic-packets|quic-frames|quic-parameters|quic-connection|qpack|h3-frames|alt-svc|client-hello|dns-message> <seconds>` - run php-fuzzer on the HTTP/2 HPACK or frame decoder, the Link header parser, the HTTP/1.1 chunked decoder, the URI parser (checking that `Uri`'s regular-expression fast path and its RFC 3986 parser agree), the TLS 1.3 client handshake (checking that handshake bytes fed in pieces give the same events as fed a message at a time) or the TLS 1.3 certificate validator's subjectAltName reader (checking that it rejects a certificate or reads the DNS names and IP addresses `openssl_x509_parse()` reports), the QUIC packet splitter and opener (checking that every packet it splits peeks as a known type and that no input escapes as anything but a `ProtocolError`), the QUIC frame codec (checking that re-encoding parsed frames gives the same bytes) or the QUIC transport parameter parser (checking that only `TRANSPORT_PARAMETER_ERROR` escapes and that a parsed set re-encodes to an equal one) or a QUIC connection of the PHP transport (giving a client, new, part-way through its handshake or established, a script of frames sealed as its server would, raw datagrams, clock advances and the calls its caller makes, and checking that nothing escapes but the failure of that connection, that it never closes with `INTERNAL_ERROR` on an error of its own, that it sends at most 64 datagrams after one operation and that one input leaves less than 8 MiB in use), the QPACK field section decoder and instruction readers (checking that decoded fields survive `Encoder` and `Decoder` unchanged) or the HTTP/3 frame reader (checking that frames read in pieces equal frames read whole and that every non-DATA frame re-encodes to a frame that reads back the same, and to the bytes it came from when its header is minimally encoded) or the `Alt-Svc` header parser (checking that no input escapes as anything but a parsed advertisement or null and that a parsed advertisement re-serialises to one that parses equal) or the TLS ClientHello reader of the async runtime's server sockets (checking that it answers a server name and protocols or nothing, and that no input makes it read past its end) or the DNS message decoder (checking that nothing escapes but its own malformed-message error, that a decoded message re-encodes to one that decodes equal, and that each answer read again on its own, as systemd-resolved hands records over, gives an equal record) for that long, from the seeds in `tools/fuzz/corpus`; fails on a crash and prints the inputs that cause it; `php tools/fuzz/seeds.php <tls13|x509|quic-packets|quic-frames|quic-parameters|quic-connection|qpack|h3-frames|alt-svc|client-hello|dns-message>` regenerates the seeds of those targets (for `quic-packets`, only the sealed `coalesced` and `short` seeds); CI runs each target in its own job for 60 seconds on every change and 30 minutes weekly; not part of `composer check`
-- `composer interop:runner -- [--client=php|psr_http] [--servers=quic-go,quiche,ngtcp2] [--cases=<list>]` - build the client image `psr-components-interop:local` from `tools/interop-runner/` and run the pinned QUIC Interop Runner against pinned server images, by default quic-go and every expected case (`Plan::expected()` in `tools/src/InteropRunner`); checks out the Runner with a Python virtual environment into `build/interop-runner` and leaves each case's logs in `build/interop-runner/logs/<server>_psr-components/<case>/`; with `--client=psr_http` it builds `psr-components-interop-ext:local` instead, with the psr_http extension built with `--enable-psr-http-interop` (which writes the TLS key log the Runner decrypts with), and runs only the `http3` case (any other `--cases` is a usage error), leaving its logs in `build/interop-runner/logs/<server>_psr-components-ext/http3/`; each run replaces the previous run's logs; fails unless every expected case succeeds against every server and names each that did not; needs Docker with its compose plugin, Python 3, and tshark 4.5 or newer; not part of `composer check`
-- `php tools/bin/ngtcp2 update <version> [<sha256>]` - download that ngtcp2 release with `gh`, hash the tarball and replace `extensions/http/vendor/ngtcp2` with what the extension compiles (never edit those files by hand), writing `VERSION` (the version and the SHA-256 of the tarball) and `SOURCES`; exits 1 before extracting when the optional `<sha256>` differs from the tarball's hash, or when the version is the one already vendored and the hash differs from the one in `VERSION` (a replaced release asset); refuses a release tree with symbolic links; `php tools/bin/ngtcp2 check` prints, and exits 1 for, a newer release, or an advisory that names a fix newer than the vendored version or no fixed version it can read, and exits 2 when the releases or advisories cannot be fetched or read in full (CI runs it weekly); both need `gh`
-- Building and testing the `psr_http` extension: `cd extensions/http && mise exec -- phpize && ./configure --with-php-config="$(mise exec -- which php-config)" && make -j8` (on macOS prefix `./configure` with `PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"`, or whichever OpenSSL `php -i` names, since the module must link PHP's own libssl), then `make test` for its phpt tests; from the root, `mise exec -- php -d extension=$PWD/extensions/http/modules/psr_http.so -d memory_limit=1G -d openssl.cafile= -d openssl.capath= vendor/bin/pest` runs the whole suite with it loaded, and the QUIC conformance tests then run every case on both transports. `composer check` neither builds nor loads it; CI's `Extension` jobs build it with `.github/actions/build-extension`, which fails when the module and PHP link different libssl copies, on Linux and macOS, PHP 8.5 and 8.6, NTS and ZTS, and run the phpt tests and the whole suite with it. The macOS rows are their own workflow, `extension-macos.yml`, which runs on every push to `main` and on manual dispatch, not on pull requests, because GitHub's macOS runners are often short of capacity or hang, and which cancels a superseded run on the same ref: before merging a change to the extension, run it on the branch with `gh workflow run extension-macos.yml --ref <branch>` and read its result. The sanitizer row runs on Linux only, so run it locally in Docker (`php:8.5-cli` with `libssl-dev` installed, as `tools/bench/Dockerfile` does): build with `CFLAGS="-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined"` and run `make test` with `TEST_PHP_ARGS="-p <wrapper>"`, where the wrapper is `#!/bin/sh` then `LD_PRELOAD=$(gcc -print-file-name=libasan.so) USE_ZEND_ALLOC=0 ZEND_DONT_UNLOAD_MODULES=1 ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 exec php "$@"`, so that only PHP runs under the sanitizers and not make's own tools; Pest runs under the same variables with `detect_leaks=0`
-- `composer bench` - phpbench against nyholm/psr7 and guzzlehttp/psr7 (http-message and http-factory), monolog (log), symfony/event-dispatcher (event-dispatcher), guzzlehttp/guzzle and symfony/http-client (http-client), relay/relay and laminas-stratigility (http-handlers), symfony/web-link and fig/link-util (link), symfony/dependency-injection, php-di/php-di, illuminate/container and league/container (container), symfony/cache (cache and simple-cache), symfony/clock (clock), and revolt/event-loop, amphp/amp, amphp/socket, react/event-loop, react/socket and react/datagram (async), amphp/dns and react/dns (dns), and over HTTP/3 against Guzzle and symfony/http-client on libcurl, with Caddy as the server (http-client); fails when the `psr-components` variant takes more than 1.10x the fastest of the competitors `tools/bin/bench` lists in `GATES` for its benchmark namespace, which covers every namespace, on any subject except those it names in `REPORTED_ONLY` (a scope timeout set and cleared before its body waits, the runtime's cold start, the APCu hit on an item with an expiry, `createStreamFromFile()`, link building, the container's graph build and request scope, the `FakeClock` subjects, `sleep(0)`, a GET on a new connection, and connecting through a second address) (`tools/bin/bench compare`); the subject of 1,000 TCP connections does not run on macOS, whose ephemeral ports cannot take that many connections inside their 30-second TIME_WAIT, and the comparison leaves a subject that did not run out of the table and the gate, so only Linux, the bench image included, measures it; on any other system the comparison fails when the report has other `TcpBench` subjects and not that one, so a provider that breaks cannot take it out of the gate unseen; on Linux the dns lookup benchmarks pin their process, and so the name server it starts, to one CPU with `taskset` and fail when they cannot, since a server woken on another CPU makes a row measure which library reaches its wait before the reply, a race and not work; the HTTP/3 subjects run only where `caddy` is on `PATH` and libcurl has HTTP/3, and are gated when `tools/bin/bench` runs with the `psr_http` extension loaded and reported without gating otherwise; `--http3=gated|reported` overrides that, and an explicit `--http3=gated` also fails when any HTTP/3 subject is missing from the report or has no `psr-components` result; a gated subject without a psr-components result or any competitor's fails; other psr-components variants (resilient, lazy, nested, plans) and `REPORTED_ONLY` subjects are reported without gating; run it, and every benchmark, with nothing else competing for CPU or disk (no other build, test run, PHP process or container), and stop leftover PHP processes and containers that are not part of the run first; not part of `composer check`
-- `composer bench:linux` - the same benchmarks in the image `psr-components-bench:local`, built from `tools/bench/Dockerfile` with `extensions/http` as the build context, on the pinned `php:8.5-cli` image with nghttpd, APCu, the pinned Caddy binary (the HTTP/3 server), and the `psr_http` extension and ext-sockets enabled, with OPcache on, the JIT off, and assertions compiled out (`zend.assertions=-1`, set for every benchmark run in `phpbench.json` and `phpbench.jit.json`); it compares with `--http3=gated`, so the HTTP/3 gate cannot pass by the subjects not running or the extension not loading; after the gated run it runs `Http3Bench` once more on the PHP transport (`PHP_INI_SCAN_DIR=/usr/local/etc/php/php-path.d`, which leaves `psr_http` out and keeps ext-sockets) and prints it, reported only; the image has two more ini directories, `no-sockets.d`, which leaves ext-sockets out, and `php-path-no-sockets.d`, which leaves out both `psr_http` and ext-sockets, and `composer bench:linux` uses neither; this is what CI gates on, so run it before pushing a performance change. The image also has Excimer, not enabled: `php -d extension=excimer tools/bench/profile.php` inside it prints the wall time, CPU time and where the CPU samples fall for each HTTP/3 subject (add `-d opcache.enable_cli=1` to profile what the benchmarks run)
-- `composer bench:linux:jit` - the same with the tracing JIT (`phpbench.jit.json`); CI reports it without gating
-- Single test: `vendor/bin/pest packages/clock/tests/SystemClockTest.php --filter="name"`
-- `docker run --rm -v "$PWD":/app -w /app php:8.6-cli php vendor/bin/pest packages/async/tests --teamcity` - the async tests on PHP 8.6, which `mise.toml` does not install, so that `PollDriver` runs on `Io\Poll` for real, with `--teamcity` because the image has no `mbstring`, which Pest's default printer cannot run without; on PHP 8.5 a stand-in over `stream_select()` (`packages/async/tests/Support/Poll`) takes its place, and its `Context::$kqueue` makes it treat a regular file as kqueue does. The image has no `pcntl` either, so the fork and signal tests skip there; CI's PHP 8.6 row runs them. The dns tests run on PHP 8.6 the same way, with `packages/dns/tests` in place of `packages/async/tests`, and the dns and async tests run together there need `-d memory_limit=1G` after `php`, since the image's default of 128M does not hold them; their fork tests skip there too, and their `PhpUnitIntegrationTest`, like clock's, fails there, because the PHPUnit process it starts refuses to run without `mbstring`
+- `composer monorepo:validate` - check every package and extension against the packaging rules
+- `vendor/bin/pest packages/clock/tests/SystemClockTest.php --filter="name"` - one test
+
+A php.ini that sets `openssl.cafile` or `openssl.capath` (Homebrew's does) makes the trust tests fail. Run Pest with both empty: `php -d openssl.cafile= -d openssl.capath= vendor/bin/pest`.
+
+The commands below are not part of `composer check`.
+
+### Fuzzing
+
+`composer fuzz -- <target> <seconds>` runs php-fuzzer on one target, from the seeds in `tools/fuzz/corpus`. It fails on a crash and prints the inputs that cause it. Each target is `tools/fuzz/<target>.php`, which shows what the target checks: `hpack`, `frames`, `link`, `chunked`, `uri`, `tls13`, `x509`, `quic-packets`, `quic-frames`, `quic-parameters`, `quic-connection`, `qpack`, `h3-frames`, `alt-svc`, `client-hello` and `dns-message`.
+
+`php tools/fuzz/seeds.php <target>` regenerates the seeds of each target except `hpack`, `frames`, `link`, `chunked` and `uri`. For `quic-packets` it regenerates only the sealed `coalesced` and `short` seeds.
+
+CI runs each target for 60 seconds on every change and for 30 minutes weekly.
+
+### QUIC interop
+
+`composer interop:runner -- [--client=php|psr_http] [--servers=quic-go,quiche,ngtcp2] [--cases=<list>]` runs the pinned QUIC Interop Runner against pinned server images. By default it uses quic-go and every expected case (`Plan::expected()` in `tools/src/InteropRunner`). It fails unless each expected case passes against each server, and names each case that did not.
+
+- It needs Docker with the compose plugin, Python 3, and tshark 4.5 or newer.
+- It builds the client image `psr-components-interop:local` from `tools/interop-runner/`. It checks out the Runner, with a Python virtual environment, into `build/interop-runner`.
+- The logs of each case are in `build/interop-runner/logs/<server>_psr-components/<case>/`. Each run replaces the logs of the run before.
+- `--client=psr_http` builds `psr-components-interop-ext:local` instead. There the extension is built with `--enable-psr-http-interop`, which writes the TLS key log the Runner needs. It runs only the `http3` case: any other `--cases` is a usage error. Its logs are in `build/interop-runner/logs/<server>_psr-components-ext/http3/`.
+
+### Vendored ngtcp2
+
+Both commands need `gh`.
+
+- `php tools/bin/ngtcp2 update <version> [<sha256>]` downloads that release and replaces `extensions/http/vendor/ngtcp2` with the files the extension compiles. It writes `VERSION` (the version and the SHA-256 of the tarball) and `SOURCES`. Never edit the vendored files by hand. It exits 1 before it extracts when `<sha256>` differs from the hash of the tarball, or when the version is the vendored one and the hash differs from the one in `VERSION`. It refuses a release tree with symbolic links.
+- `php tools/bin/ngtcp2 check` exits 1 for a newer release, or for an advisory whose fix is newer than the vendored version or has no fixed version it can read. It exits 2 when it cannot read the releases or the advisories in full. CI runs it weekly.
+
+### The `psr_http` extension
+
+Build it:
+
+```sh
+cd extensions/http && mise exec -- phpize && ./configure --with-php-config="$(mise exec -- which php-config)" && make -j8
+```
+
+On macOS, prefix `./configure` with `PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig"`, or with the OpenSSL that `php -i` names: the module must link the libssl that PHP links.
+
+Then `make test` runs the phpt tests. From the root, this command runs the whole suite with the extension loaded, and the QUIC conformance tests then run each case on both transports:
+
+```sh
+mise exec -- php -d extension=$PWD/extensions/http/modules/psr_http.so -d memory_limit=1G -d openssl.cafile= -d openssl.capath= vendor/bin/pest
+```
+
+- `composer check` does not build or load the extension. CI's `Extension` jobs build it with `.github/actions/build-extension`, which fails when the module and PHP link different libssl copies. They run the phpt tests and the whole suite on Linux and macOS, PHP 8.5 and 8.6, and NTS and ZTS.
+- The macOS rows are the workflow `extension-macos.yml`. It runs on a push to `main` and on manual dispatch, not on pull requests. Before you merge a change to the extension, run `gh workflow run extension-macos.yml --ref <branch>` and read the result.
+- LeakSanitizer reports nothing after a PHP Fiber has run, so Pest cannot find the extension's leaks. `extensions/http/tests/013-lifetime-leaks.phpt` finds them: it drives connections from a process without Fibers against the QUIC test server in another process. It skips without the root `vendor/`.
+
+The sanitizer row runs on Linux only. Run it locally in Docker, on `php:8.5-cli` with `libssl-dev` installed, as `tools/bench/Dockerfile` does:
+
+1. Build with `CFLAGS="-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined"`.
+2. Write this wrapper, which puts only PHP under the sanitizers and not the tools of make:
+
+   ```sh
+   #!/bin/sh
+   LD_PRELOAD=$(gcc -print-file-name=libasan.so) USE_ZEND_ALLOC=0 ZEND_DONT_UNLOAD_MODULES=1 ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 exec php "$@"
+   ```
+
+3. Run `make test` with `TEST_PHP_ARGS="-p <wrapper>"`.
+4. Run Pest with the same variables and `detect_leaks=0`.
+
+### Benchmarks
+
+Run a benchmark with nothing else competing for CPU or disk: no other build, test run, PHP process, or container. First stop the PHP processes and containers that are not part of the run.
+
+- `composer bench` runs phpbench on each package and its competitors, then compares (`tools/bin/bench compare`). It fails when the `psr-components` variant takes more than 1.10x the time of the fastest competitor that `tools/bin/bench` lists in `GATES`, on any subject not in `REPORTED_ONLY`. It also fails when a gated subject has no `psr-components` result or no competitor result. It reports the `REPORTED_ONLY` subjects and the other psr-components variants (resilient, lazy, nested, plans) without gating.
+  - The subject of 1,000 TCP connections does not run on macOS. The comparison leaves out a subject that did not run, so only Linux gates it. Except on macOS, the comparison fails when the report has other `TcpBench` subjects and not that one.
+  - On Linux, the dns lookup benchmarks pin their process to one CPU with `taskset`, and fail when they cannot.
+  - The HTTP/3 subjects run only where `caddy` is on `PATH` and libcurl has HTTP/3. They are gated when the `psr_http` extension is loaded, and reported otherwise. `--http3=gated|reported` overrides that. An explicit `--http3=gated` also fails when an HTTP/3 subject is missing or has no `psr-components` result.
+- `composer bench:linux` runs the same in the image `psr-components-bench:local` and compares with `--http3=gated`. CI gates on it, so run it before you push a performance change.
+  - [docs/benchmarks.md](docs/benchmarks.md) describes the image. [CONTRIBUTING.md](CONTRIBUTING.md#benchmarks) lists its ini directories and the ones this command uses.
+  - To profile, run `php -d extension=excimer tools/bench/profile.php` in the image. It prints the wall time, the CPU time and where the CPU samples fall for each HTTP/3 subject. Add `-d opcache.enable_cli=1` to profile what the benchmarks run.
+- `composer bench:linux:jit` runs the same with the tracing JIT (`phpbench.jit.json`). CI reports it without gating.
+
+### PHP 8.6
+
+`mise.toml` does not install PHP 8.6. Run the async tests on it in Docker, where `PollDriver` runs on the real `Io\Poll`:
+
+```sh
+docker run --rm -v "$PWD":/app -w /app php:8.6-cli php vendor/bin/pest packages/async/tests --teamcity
+```
+
+- The image has no `mbstring`, which the default printer of Pest needs, hence `--teamcity`.
+- The image has no `pcntl`, so the fork and signal tests skip. CI's PHP 8.6 row runs them.
+- For the dns tests, use `packages/dns/tests`. To run both directories together, add `-d memory_limit=1G` after `php`.
+- A `PhpUnitIntegrationTest` fails there, because the PHPUnit process it starts needs `mbstring`.
+- On PHP 8.5, a stand-in over `stream_select()` (`packages/async/tests/Support/Poll`) takes the place of `Io\Poll`. Its `Context::$kqueue` makes it treat a regular file as kqueue does.
+- The tests that forge ICMP messages and UDP checksums need root on Linux with ext-sockets, and skip elsewhere. This command runs them:
+
+  ```sh
+  docker run --rm -v "$PWD":/app -w /app php:8.6-cli sh -c 'docker-php-ext-install sockets && php vendor/bin/pest packages/async/tests/Net --teamcity --filter="forged ICMP|fails its checksum"'
+  ```
 
 ## Layout
 
-- `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, optional `docs/*.md` for topics too long for the README, the generated `resources/boost/guidelines/core.blade.php` in a package with code, licences and the workflow that closes pull requests on the split repository
-- `packages/all/` - the `psr-components/all` metapackage: a manifest that requires every published package, a README and the standard files; no code or tests
-- `extensions/<dir>/` - a PHP extension package (`"type": "php-ext"`): `composer.json` named `psr-components/ext-<dir>`, `config.m4`, `php_psr_<dir>.h`, `README.md`, `tests/*.phpt`, licences and any vendored library under `vendor/`; `extensions/http/` is `psr_http`. LeakSanitizer reports nothing once a PHP Fiber has run, so Pest runs cannot catch the extension's leaks: they are checked by `extensions/http/tests/013-lifetime-leaks.phpt`, which drives connections from a process without Fibers against the QUIC test server in another process, and skips without the root `vendor/` (CI's sanitizer row installs it)
+- `packages/<name>/` - `src/`, `tests/`, `composer.json`, `README.md`, optional `docs/*.md`, the generated `resources/boost/guidelines/core.blade.php` in a package with code, licences, and the workflow that closes pull requests on the split repository
+- `packages/all/` - the `psr-components/all` metapackage: a manifest that requires every published package, a README, and the standard files
+- `extensions/<dir>/` - a PHP extension package (`"type": "php-ext"`): `composer.json` named `psr-components/ext-<dir>`, `config.m4`, `php_psr_<dir>.h`, `README.md`, `tests/*.phpt`, licences and vendored libraries under `vendor/`; `extensions/http/` is `psr_http`
 - `tools/` - repository tooling (`tools/src`, `tools/tests`, `tools/bin`, `tools/templates`)
-- `docs/benchmarks.md` - benchmark results the READMEs link to
-- `docs/superpowers/` - design specs and plans, git-ignored and local to the maintainer's working copy
+- `docs/benchmarks.md` - the benchmark results
+- `docs/superpowers/` - design specifications and plans, git-ignored
 
-The root `composer.json` installs every package from a path repository (symlinked into `vendor/`) and owns all dev tooling. A new package needs a `"psr-components/<name>": "@dev"` entry in root `require-dev` and a testsuite in `phpunit.xml.dist`; the validator enforces both. A metapackage (`"type": "metapackage"`) has no code, autoload, or testsuite.
+The root `composer.json` installs each package from a path repository, as a symlink in `vendor/`, and owns all dev tooling. A new package needs a `"psr-components/<name>": "@dev"` entry in the root `require-dev` and a testsuite in `phpunit.xml.dist`. The validator enforces both. A metapackage (`"type": "metapackage"`) has no code, autoload, or testsuite.
 
 ## Publishing a package
 
-An extension in `extensions/<dir>/` is published the same way, with these differences: its split job is named `ext-<dir>` (the split repository is `psr-components/ext-<dir>`) and passes `path: extensions/<dir>`, the key secret is `SPLIT_KEY_EXT_<DIR>`, and `packages/all` does not require it (an extension is installed with PIE, and the validator ignores `ext-*` jobs when it checks that `all` lists the split jobs).
+A package is published when `.github/workflows/split.yml` has a job for it. After every check passes on a push, CI's `split` job calls that workflow. Each of its jobs calls `.github/workflows/split-package.yml` with the name of one package and one key, so a runner holds only the key of the package it pushes. Never read a secret through a computed name (`secrets[...]`), because GitHub then gives the runner every secret.
 
-A package is published when `.github/workflows/split.yml` has a job for it. CI's `split` job calls that workflow once every check has passed on a push, and each of its jobs calls `.github/workflows/split-package.yml` with the package's name and one key, so the runner that pushes a package holds that package's key and no other. Never read a secret through a computed name (`secrets[...]`), because GitHub then gives the runner every secret. Each split repository has its own write deploy key; the private half is the monorepo secret `SPLIT_KEY_<NAME>` (upper case, hyphens as underscores), which the package's job passes as `key`. To publish a new package: create the empty repository `psr-components/<name>` with issues and wiki turned off, generate an ed25519 key pair, add the public key to that repository as a deploy key with write access, store the private key as the secret, add the job to `split.yml`, add the package to `packages/all/composer.json` (the validator requires `all` to list exactly the packages that have a split job), and submit the repository to Packagist. Tag a release only once every package in it is on Packagist.
+Each split repository has its own write deploy key. The private half is the monorepo secret `SPLIT_KEY_<NAME>` (upper case, hyphens as underscores), which the job of the package passes as `key`.
+
+To publish a new package:
+
+1. Create the empty repository `psr-components/<name>` with issues and wiki off.
+2. Generate an ed25519 key pair.
+3. Add the public key to that repository as a deploy key with write access.
+4. Store the private key as the secret.
+5. Add the job to `split.yml`.
+6. Add the package to `packages/all/composer.json`. The validator requires `all` to list exactly the packages that have a split job.
+7. Submit the repository to Packagist.
+8. Set the repository's description to the `description` in the package's `composer.json`, and its topics to the `keywords` plus `php`.
+9. Protect `main` as the other package repositories do, and add the `Immutable tags` ruleset.
+
+The `Immutable tags` ruleset blocks the update and the deletion of every tag. The organization attaches its `GitHub recommended` security configuration to each new repository.
+
+Tag a release only after every package in it is on Packagist.
+
+An extension in `extensions/<dir>/` is published the same way, with these differences:
+
+- Its split job is named `ext-<dir>` and passes `path: extensions/<dir>`. The split repository is `psr-components/ext-<dir>`.
+- The key secret is `SPLIT_KEY_EXT_<DIR>`.
+- `packages/all` does not require it, because PIE installs an extension. The validator ignores `ext-*` jobs when it checks `all`.
 
 ## Rules every package follows
 
-- PHP `^8.5`; licence `["MIT", "Apache-2.0"]` with `LICENSE-MIT` and `LICENSE-APACHE` identical to the root copies.
-- Runtime `require` keys only `php`, `ext-*`, `psr/*` and sibling `psr-components/*`. Public signatures use PSR interfaces, never another package's classes; the one exception is dns's own interfaces (`ResolverInterface`, `RecordInterface`, `ResolverExceptionInterface` and `NameNotFoundExceptionInterface`), a candidate for a PSR, which dns's signatures and its siblings' may use, as `Client`'s `resolver` does.
-- One PSR-4 root per package under `PsrComponents\\`; no two packages share one.
-- Lockstep versions: every `composer.json` has `"extra": {"branch-alias": {"dev-main": "0.11.x-dev"}}`; sibling constraints are `^0.11`, and `packages/all` requires its packages at `~0.11.0`. A release bumps all three in every manifest. `VERSIONING.md` defines what a release may change; `SECURITY.md` is the vulnerability policy.
+- PHP `^8.5`. Licence `["MIT", "Apache-2.0"]`, with `LICENSE-MIT` and `LICENSE-APACHE` identical to the root copies.
+- Runtime `require` keys are only `php`, `ext-*`, `psr/*` and sibling `psr-components/*`.
+- Public signatures use PSR interfaces, never the classes of another package. The one exception is the interfaces of dns (`ResolverInterface`, `RecordInterface`, `ResolverExceptionInterface` and `NameNotFoundExceptionInterface`): dns and its siblings may use them in signatures, as `Client`'s `resolver` does.
+- One PSR-4 root per package under `PsrComponents\\`. No two packages share one.
+- Lockstep versions: every `composer.json` has `"extra": {"branch-alias": {"dev-main": "0.11.x-dev"}}`, sibling constraints are `^0.11`, and `packages/all` requires its packages at `~0.11.0`. A release bumps all three in every manifest. `VERSIONING.md` defines what a release may change. `SECURITY.md` is the vulnerability policy.
 - Only the latest major of each `psr/*` package.
-- README `##` sections, in order, are Installation, Quickstart (required with `src/`), Usage (optional), Testing (required with `src/Testing`, optional otherwise), Errors (required with `src/Exceptions`, absent otherwise); no others. The Errors table has exactly the columns Exception | Thrown when and names every class in `src/Exceptions`; the validator enforces both. Keep READMEs lean and put in-depth topics in `packages/<name>/docs/*.md`.
-- `declare(strict_types=1)`, `final` classes, `#[\\Override]` on implemented methods, native types on everything public. No code comments; PHPDoc only for types native syntax cannot express.
+- README `##` sections are Installation, Quickstart (required with `src/`), Usage (optional), Testing (required with `src/Testing`, optional otherwise) and Errors (required with `src/Exceptions`, absent otherwise), in that order, with no others. The Errors table has exactly the columns Exception | Thrown when and names every class in `src/Exceptions`. The validator enforces both. Put in-depth topics in `packages/<name>/docs/*.md`.
+- `declare(strict_types=1)`, `final` classes, `#[\\Override]` on implemented methods, and native types on everything public. No code comments. PHPDoc only for types that native syntax cannot express.
 - Exceptions are precise per package, carry typed `readonly` context, and say what to do next. No Result types.
 - Fakes live in the package under `Testing` and run the same conformance tests as the real classes. Fake assertions throw `AssertionError` subclasses, which PHPUnit reports as failures, and count as assertions when PHPUnit is loaded.
-- An extension in `extensions/<dir>/` follows the licence, lockstep version and no-comment rules, with its own checks: `"type": "php-ext"` and `php-ext.extension-name` `psr_<dir>`; `require` only `php` and `ext-*`, no `autoload`; `config.m4`, a README with an `## Installation` section, at least one `tests/*.phpt`, and a `VERSION` file in every directory under `vendor/`; `php_psr_<dir>.h` defines `PHP_PSR_<DIR>_VERSION` as the root's `extra.branch-alias.dev-main`, so a release bumps it too. A vendored library is never patched: a fix lands upstream and arrives with the next release, through `tools/bin/ngtcp2 update` for ngtcp2. The rules about `src/`, PSR-4, the README section list, the root `require-dev` entry and the testsuite do not apply.
-- Default branch `main`; release tags have no `v` prefix; all packages release together with one version.
+- Default branch `main`. Release tags have no `v` prefix. All packages release together with one version.
+
+An extension in `extensions/<dir>/` follows the licence, lockstep version and no-comment rules. The rules about `src/`, PSR-4, the README section list, the root `require-dev` entry and the testsuite do not apply. Its own rules:
+
+- `"type": "php-ext"`, with `php-ext.extension-name` `psr_<dir>`.
+- `require` only `php` and `ext-*`, and no `autoload`.
+- `config.m4`, a README with an `## Installation` section, at least one `tests/*.phpt`, and a `VERSION` file in every directory under `vendor/`.
+- `php_psr_<dir>.h` defines `PHP_PSR_<DIR>_VERSION` as the root's `extra.branch-alias.dev-main`, so a release bumps it too.
+- Never patch a vendored library. A fix lands upstream and arrives with the next release, through `tools/bin/ngtcp2 update` for ngtcp2.
+
+## Documentation
+
+These rules apply to every Markdown file a developer reads, this file included.
+
+- Each word must help the reader. Remove the rest.
+- Write what the reader must know or do. Leave out history, rationale, internals and measurements, or link to them.
+- State each fact once. Link to it from other places.
+- Use one term for one thing in every file.
+- Where it fits, write Simplified Technical English (ASD-STE100): active voice, simple tenses, one instruction in each sentence, at most 20 words in an instruction and 25 in a description, and at most three nouns in a row.
+- `CHANGELOG.md` follows Keep a Changelog. `Unreleased` is the difference from the last release, with one sentence for each change: no history of the work, no benchmark numbers and no entry for a package without changes.

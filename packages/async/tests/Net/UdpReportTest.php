@@ -5,17 +5,119 @@ declare(strict_types=1);
 use PsrComponents\Async\Condition;
 use PsrComponents\Async\Exceptions\Cancelled;
 use PsrComponents\Async\Exceptions\DescriptorLimit;
+use PsrComponents\Async\Exceptions\ListenFailed;
 use PsrComponents\Async\Exceptions\PeerUnreachable;
 use PsrComponents\Async\Exceptions\SocketClosed;
 use PsrComponents\Async\Internal\Extensions;
 use PsrComponents\Async\Net\Udp;
+use PsrComponents\Async\Runtime;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
 use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Binds;
+use PsrComponents\Async\Tests\Support\Forger;
 use PsrComponents\Async\Tests\Support\Paths;
 use PsrComponents\Async\Tests\Support\Readability;
 use PsrComponents\Async\Tests\Support\Sockets;
+
+/**
+ * @param Closure(Closure): mixed $path
+ * @param Closure(Udp): Udp $ready
+ * @param Closure(Closure): mixed $run
+ * @param ?Closure(Udp): void $attempt
+ *
+ * @return array{list<string>, ?string}
+ */
+function reportTakenAfterTheWake(Closure $path, Closure $ready, Closure $run, ?Closure $attempt = null): array
+{
+    $attempt ??= static function (Udp $client): void {
+        $client->send('y', timeout: 1);
+        Task::sleep(0.001);
+    };
+
+    /** @var array{list<string>, ?string} */
+    return onAFreshClosedPort(static fn(): array => $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready, $attempt): array {
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
+        $closed->close();
+        $client = $ready(Udp::connect('127.0.0.1', $port));
+        $thrown = [];
+        $receiving = $scope->spawn(static function () use ($client, &$thrown): ?string {
+            try {
+                return $client->receive(timeout: 5);
+            } catch (PeerUnreachable) {
+                $thrown[] = 'receive';
+
+                return null;
+            }
+        });
+        $sending = $scope->spawn(static function () use ($client, $attempt, &$thrown): void {
+            Task::sleep(0.01);
+            $until = hrtime(true) + 1_000_000_000;
+
+            while (hrtime(true) < $until) {
+                try {
+                    $attempt($client);
+                } catch (PeerUnreachable) {
+                    $thrown[] = 'send';
+
+                    return;
+                }
+            }
+        });
+        Task::pass();
+        $client->send('x', timeout: 1);
+        usleep(40_000);
+        $sending->await();
+        $server = Udp::bind('127.0.0.1', $port);
+        $client->send('ping', timeout: 1);
+        [, $from] = $server->receiveFrom(timeout: 1) ?? ['', ''];
+        $server->send('back', $from, timeout: 1);
+
+        return [$thrown, $receiving->await()];
+    }, timeout: 8))));
+}
+
+$forging = Forger::unavailable();
+$linuxLoopbackOnly = 'skips on every family but Linux (Darwin, BSD, Solaris, Windows and Unknown): the second refusal must be back before the receive runs, which only Linux loopback does';
+
+/**
+ * @template T
+ *
+ * @param Closure(): T $scenario
+ *
+ * @return T
+ */
+function onAFreshClosedPort(Closure $scenario): mixed
+{
+    for ($tries = 1; ; ++$tries) {
+        try {
+            return $scenario();
+        } catch (ListenFailed $taken) {
+            if ($tries === 5) {
+                throw $taken;
+            }
+        }
+    }
+}
+
+function reportedWithinASecond(Udp $udp): bool
+{
+    $stream = Sockets::stream($udp);
+    $until = hrtime(true) + 1_000_000_000;
+
+    while (hrtime(true) < $until) {
+        $read = [$stream];
+        $write = null;
+        $except = null;
+
+        if (is_resource($stream) && stream_select($read, $write, $except, 0, 10_000) === 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 afterEach(function (): void {
     gc_collect_cycles();
@@ -218,7 +320,7 @@ it('throws PeerUnreachable from a zero-timeout receive without suspending', func
 })->with(Paths::all())->with(Backends::runners());
 
 it('reports once, then reads null, and sends and receives once something listens', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
-    $seen = $path(static fn(): array => $run(static function () use ($ready): array {
+    $seen = onAFreshClosedPort(static fn(): array => $path(static fn(): array => $run(static function () use ($ready): array {
         $closed = Udp::bind('127.0.0.1', 0);
         $port = (int) substr((string) strrchr($closed->local, ':'), 1);
         $closed->close();
@@ -240,7 +342,7 @@ it('reports once, then reads null, and sends and receives once something listens
         $client->close();
 
         return $seen;
-    }));
+    })));
 
     expect($seen)->toBe([null, true, 'back']);
 })->with(Paths::all())->with(Backends::runners());
@@ -444,48 +546,7 @@ it('keeps a report for the next receive when the receive that waited is cancelle
 })->with(Paths::all())->with(Backends::runners());
 
 it('throws one PeerUnreachable for one refusal when another task\'s send takes the report after the driver woke a receive, and the receive then waits on and reads', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
-    [$thrown, $received] = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
-        $closed = Udp::bind('127.0.0.1', 0);
-        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
-        $closed->close();
-        $client = $ready(Udp::connect('127.0.0.1', $port));
-        $thrown = [];
-        $receiving = $scope->spawn(static function () use ($client, &$thrown): ?string {
-            try {
-                return $client->receive(timeout: 5);
-            } catch (PeerUnreachable) {
-                $thrown[] = 'receive';
-
-                return null;
-            }
-        });
-        $sending = $scope->spawn(static function () use ($client, &$thrown): void {
-            Task::sleep(0.01);
-            $until = hrtime(true) + 1_000_000_000;
-
-            while (hrtime(true) < $until) {
-                try {
-                    $client->send('y', timeout: 1);
-                } catch (PeerUnreachable) {
-                    $thrown[] = 'send';
-
-                    return;
-                }
-
-                Task::sleep(0.001);
-            }
-        });
-        Task::pass();
-        $client->send('x', timeout: 1);
-        usleep(40_000);
-        $sending->await();
-        $server = Udp::bind('127.0.0.1', $port);
-        $client->send('ping', timeout: 1);
-        [, $from] = $server->receiveFrom(timeout: 1) ?? ['', ''];
-        $server->send('back', $from, timeout: 1);
-
-        return [$thrown, $receiving->await()];
-    }, timeout: 8)));
+    [$thrown, $received] = reportTakenAfterTheWake($path, $ready, $run);
 
     expect($thrown)->toBe(['send'])->and($received)->toBe('back');
 })->with(Paths::all())->with(Backends::runners());
@@ -539,6 +600,122 @@ it('reads null when its condition is woken after another task\'s send took the r
     }, timeout: 8)));
 
     expect($thrown)->toBe(['send'])->and($seen)->toBe([null, true, 'back']);
+})->with(Paths::all())->with(Backends::runners());
+
+it('throws the second of two refusals at a waiting receive after the caller\'s own send took the first, in under 1 s of its 10 s timeout', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$seen, $elapsed] = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
+        $closed->close();
+        $client = $ready(Udp::connect('127.0.0.1', $port));
+        $began = hrtime(true);
+        $receiving = $scope->spawn(static function () use ($client): string {
+            try {
+                return $client->receive(timeout: 10) ?? 'null';
+            } catch (PeerUnreachable $unreachable) {
+                return $unreachable->reason;
+            }
+        });
+        Task::pass();
+        $seen = [$client->send('x', timeout: 1)];
+        usleep(20_000);
+
+        try {
+            $client->send('y', timeout: 1);
+            $seen[] = 'sent';
+        } catch (PeerUnreachable) {
+            $seen[] = 'send';
+        }
+
+        $seen[] = $client->send('z', timeout: 1);
+        usleep(20_000);
+        $seen[] = $receiving->await();
+
+        return [$seen, (hrtime(true) - $began) / 1_000_000_000];
+    }, timeout: 15)));
+
+    expect($seen)->toBe([true, 'send', true, $reason])->and($elapsed)->toBeLessThan(1.0);
+})->with(Paths::inferred())->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Linux', $linuxLoopbackOnly);
+
+it('throws a second refusal that arrives in the turn in which another task\'s send took the first at a receive that waits, in under 1 s of its 10 s timeout', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$seen, $elapsed] = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
+        $closed->close();
+        $client = $ready(Udp::connect('127.0.0.1', $port));
+        $began = hrtime(true);
+        $receiving = $scope->spawn(static function () use ($client): string {
+            try {
+                return $client->receive(timeout: 10) ?? 'null';
+            } catch (PeerUnreachable $unreachable) {
+                return $unreachable->reason;
+            }
+        });
+        $sent = [];
+        $sending = $scope->spawn(static function () use ($client, &$sent): void {
+            Task::sleep(0.01);
+
+            try {
+                $client->send('y', timeout: 1);
+                $sent[] = 'sent';
+            } catch (PeerUnreachable) {
+                $sent[] = 'send';
+            }
+
+            $sent[] = $client->send('z', timeout: 1);
+        });
+        Task::pass();
+        $seen = [$client->send('x', timeout: 1)];
+        usleep(40_000);
+        $sending->await();
+
+        return [[...$seen, ...$sent, $receiving->await()], (hrtime(true) - $began) / 1_000_000_000];
+    }, timeout: 15)));
+
+    expect($seen)->toBe([true, 'send', true, $reason])->and($elapsed)->toBeLessThan(1.0);
+})->with(Paths::inferred())->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Linux', $linuxLoopbackOnly);
+
+it('throws at a wake with nothing to read that comes after the caller\'s own send took an earlier report', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    $seen = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
+        $closed->close();
+        $client = $ready(Udp::connect('127.0.0.1', $port));
+        $receiving = $scope->spawn(static function () use ($client): string {
+            try {
+                return $client->receive(timeout: 2) ?? 'null';
+            } catch (PeerUnreachable $unreachable) {
+                return $unreachable->reason;
+            }
+        });
+        Task::pass();
+        $seen = [$client->send('x', timeout: 1)];
+        reportedWithinASecond($client);
+
+        try {
+            $client->send('y', timeout: 1);
+            $seen[] = 'sent';
+        } catch (PeerUnreachable) {
+            $seen[] = 'send';
+        }
+
+        $seen[] = $receiving->await();
+
+        return $seen;
+    }, timeout: 5)));
+
+    expect($seen)->toBe([true, 'send', $reason]);
+})->with(Paths::inferred())->with(Readability::onceBeforeAnythingIsThere());
+
+it('throws one PeerUnreachable when a task\'s send in a nested runtime takes the report after the driver woke a receive, and the receive then waits on and reads', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$thrown, $received] = reportTakenAfterTheWake($path, $ready, $run, static function (Udp $client): void {
+        new Runtime()->run(static function () use ($client): void {
+            Task::sleep(0.001);
+            $client->send('y', timeout: 1);
+        });
+    });
+
+    expect($thrown)->toBe(['send'])->and($received)->toBe('back');
 })->with(Paths::all())->with(Backends::runners());
 
 it('never reports on a bound socket: after a datagram to a closed port it reads null', function (Closure $path, Closure $run): void {
@@ -639,3 +816,108 @@ it('answers null from a zero-timeout receive on a connected socket while another
 
     expect($seen)->toBe([null, 'for the waiting task', null]);
 })->with(Paths::all())->with(Backends::runners());
+
+it('waits on past a wake that the driver says saw no error, and returns the datagram that comes next, within its timeout', function (Closure $path, string $reason, Closure $ready, Closure $run, string $later): void {
+    [$seen, $flaggings] = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready, $later): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = $ready(Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1)));
+        $scope->spawn(static function () use ($peer, $client, $later): void {
+            Task::sleep(0.05);
+            $peer->send($later, $client->local, timeout: 1);
+        });
+
+        return [$client->receive(timeout: 2), Readability::$flaggings];
+    }, timeout: 4)));
+
+    expect([$seen, $flaggings])->toBe([$later, 1]);
+})->with(Paths::inferred())->with(Readability::emptyThenSaying(false))->with(['a datagram' => ['later'], 'a zero-length datagram' => ['']]);
+
+it('throws PeerUnreachable at a wake with nothing to read that the driver says saw an error, or cannot tell', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$caught, $flaggings] = $path(static fn(): array => $run(static function () use ($ready): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = $ready(Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1)));
+
+        try {
+            $client->receive(timeout: 2);
+            $caught = 'returned';
+        } catch (PeerUnreachable $unreachable) {
+            $caught = $unreachable->reason;
+        }
+
+        return [$caught, Readability::$flaggings];
+    }));
+
+    expect([$caught, $flaggings])->toBe([$reason, 1]);
+})->with(Paths::inferred())->with([...Readability::emptyThenSaying(true), ...Readability::emptyThenSaying(null)]);
+
+it('asks the driver nothing when another task\'s send took the report since the wake', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$thrown, $received] = reportTakenAfterTheWake($path, $ready, $run);
+
+    expect([$thrown, $received, Readability::$flaggings])->toBe([['send'], 'back', 0]);
+})->with(Paths::inferred())->with(Readability::saying(true));
+
+it('throws at a wake after another task\'s send took the report when the driver then says the socket is readable and the read finds nothing, and asks the driver nothing about the wake', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$thrown, $received] = reportTakenAfterTheWake($path, $ready, $run);
+
+    expect([$thrown, $received, Readability::$flaggings])->toBe([['send', 'receive'], null, 0]);
+})->with(Paths::inferred())->with(Readability::readableWithNothingToRead());
+
+it('asks the driver nothing at timeout 0', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$caught, $flaggings] = $path(static fn(): array => $run(static function () use ($ready): array {
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
+        $closed->close();
+        $client = $ready(Udp::connect('127.0.0.1', $port));
+        $client->send('x', timeout: 1);
+        reportedWithinASecond($client);
+
+        try {
+            $client->receive(timeout: 0);
+            $caught = 'returned';
+        } catch (PeerUnreachable $unreachable) {
+            $caught = $unreachable->reason;
+        }
+
+        return [$caught, Readability::$flaggings];
+    }));
+
+    expect([$caught, $flaggings])->toBe([$reason, 0]);
+})->with(Paths::inferred())->with(Readability::saying(false));
+
+it('waits on past a datagram that fails its checksum and returns the next one, on Io\\Poll on Linux', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    $seen = $path(static fn(): ?string => $run(static fn(): ?string => Scope::open(static function (Scope $scope) use ($ready): ?string {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = $ready(Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1)));
+        $receiving = $scope->spawn(static fn(): ?string => $client->receive(timeout: 2));
+        Task::pass();
+        Forger::datagram($peer->local, $client->local, str_repeat('b', 200), false);
+        Task::sleep(0.05);
+        $peer->send('good', $client->local, timeout: 1);
+
+        return $receiving->await();
+    }, timeout: 4)));
+
+    expect($seen)->toBe('good');
+})->with(Paths::inferred())->with(array_intersect_key(Backends::runners(), ['poll' => true]))->skip(PHP_VERSION_ID < 80_600, 'needs Io\\Poll of PHP 8.6, which tells an error from a datagram on Linux')->skip($forging !== null, (string) $forging);
+
+it('throws PeerUnreachable for a datagram that fails its checksum on the stream_select() driver, the limit the documentation names', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    $seen = $path(static fn(): string => $run(static fn(): string => Scope::open(static function (Scope $scope) use ($ready): string {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = $ready(Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1)));
+        $receiving = $scope->spawn(static function () use ($client): string {
+            try {
+                return $client->receive(timeout: 2) ?? 'null';
+            } catch (PeerUnreachable $unreachable) {
+                return $unreachable->reason;
+            }
+        });
+        Task::pass();
+        Forger::datagram($peer->local, $client->local, str_repeat('b', 200), false);
+        Task::sleep(0.05);
+        $peer->send('good', $client->local, timeout: 1);
+
+        return $receiving->await();
+    }, timeout: 4)));
+
+    expect($seen)->toBe($reason);
+})->with(Paths::inferred())->with(array_intersect_key(Backends::runners(), ['select' => true]))->skip($forging !== null, (string) $forging);

@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/dns
 
-A non-blocking DNS resolver for PHP 8.5. It turns a host name into the addresses to try, answers a query for any record type and names an address, and it suspends only the task that asks, never the process. `Resolver::system()` asks the machine's own service where there is one, mDNSResponder on macOS and systemd-resolved on Linux, so it answers as the rest of the machine does; elsewhere, and for servers you name, it is a DNS client of its own over UDP and TCP, with a cache.
+**A non-blocking DNS resolver for PHP 8.5 that asks the system's own service.** It resolves a host name to the addresses to try, queries any record type, and finds the host names of an address. A lookup suspends only the task that asks, never the process.
 
 ### Quickstart
 
@@ -17,17 +17,18 @@ foreach ($dns->query('example.com', Type::Mx) as $mx) {
 }
 </code-snippet>
 
-`resolve()` returns addresses to connect to, best first, not every address the name has: at least one IP address, sorted by RFC 6724 with the two families interleaved, which is the list `Tcp::connect()` of `psr-components/async` takes for its RFC 8305 attempts. It asks for both families at once, and when IPv4 has answered with an address and IPv6 has not answered 50 ms later, it returns the IPv4 addresses alone, as RFC 8305 says, ends the IPv6 question and asks it again at the next call. It takes at most 64 addresses of each family, the first the answer gives, since a client tries a handful and ordering thousands would hold up every task of the process; `query()` returns every record. `new Resolver(servers: ...)` asks only the servers it is given, each an IP address with an optional port, never a name.
+`resolve()` returns the addresses to connect to, best first, not every address of the name. `Tcp::connect()` of `psr-components/async` takes that list. `new Resolver(servers: ...)` asks only the servers you give it, each an IP address with an optional port.
 
 ### Usage
 
-- **Three calls.** `resolve($name)` returns the addresses to connect to for a name, of both families, or of IPv4 alone when IPv6 has not answered 50 ms after IPv4 answered with an address. The package's own client looks in the hosts file and then asks its servers, through the search list, and a system service applies its own. A name that is already an IP address comes back in its canonical text without a question, and a name with no address throws `NameNotFound`. `query($name, $type)` takes a `Type` or any number from 0 to 65,535 (`ResolverInterface::query()` takes the number only, so through the interface pass `Type::Mx->value`) and returns the records of that type for exactly that name, after following aliases, with no hosts file and no search list (`Type::Cname` and `Type::Any` follow no alias, and from name servers return only the records the name itself owns); it returns `[]` both for a name that does not exist and for one without that type. `reverse($address)` returns the host names of an address, keeping only those that are valid host names, and drops a zone from the address it is given; `query()` with `Type::Ptr` returns every PTR record as it is.
-- **Two timeouts.** `serverTimeout` (5 seconds by default) is how long one server has for one try, in real time, and `attempts` (2) is how many times the list of servers is gone through. A call's `timeout` bounds the whole call on the runtime's clock and throws `LookupTimedOut` when it passes. Each is a finite number of seconds greater than 0 and at most 86,400. A scope's timeout or cancellation around a call passes through as async's `TimedOut` or `Cancelled`; no other exception of async's leaves a lookup.
-- **What went wrong.** `NameNotFound` means the name has nothing, `LookupFailed` that no server answered usefully (a failure, a refusal, nonsense, or a server that cannot be reached), and `LookupTimedOut` that nobody answered. The last two carry `tries`, what each server did in each try, in order.
-- **The cache.** Answers of the package's own client are kept in memory for their TTL, and in a PSR-16 cache when `cache` is given, so processes share them. What a system service answers is not cached by the package. [Caching](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/caching.md) gives the lifetimes and the key, and says what is never shared.
-- **Logs and events.** A PSR-3 `logger` hears each question at `debug`, a `warning` when a server is set aside for staying silent or for being unreachable, and a `notice` when a system service cannot be used and the package's own client takes over. A PSR-14 dispatcher given as `events` receives `Events\QuestionAnswered` or `Events\QuestionFailed` for each question put to a source, with its `source`, `server`, `seconds` and, for an answer, `exists`, which tells "no such name" from "nothing of that type" where the source can.
+- **`resolve($name)`** returns at most the first 64 addresses of each family, sorted by RFC 6724 with the two families interleaved. When IPv4 has answered with an address and IPv6 has not answered 50 ms later, it returns the IPv4 addresses alone (RFC 8305). The next call asks IPv6 again. The package's own client looks in the hosts file, then asks its servers through the search list. A system service applies its own hosts file and search list. An IP address returns in its canonical text, with no lookup. A name with no address throws `NameNotFound`.
+- **`query($name, $type)`** returns every record of that type for exactly that name, after it follows aliases. It uses no hosts file and no search list. `$type` is a `Type` or a number from 0 to 65,535. `ResolverInterface::query()` takes only the number, such as `Type::Mx->value`. `Type::Cname` and `Type::Any` follow no alias, and from name servers return only the records the name itself owns. A name that does not exist, or has no record of that type, returns `[]`.
+- **`reverse($address)`** returns the valid host names of an address. `query()` with `Type::Ptr` returns every PTR record unchanged.
+- **Timeouts.** `serverTimeout`, 5 seconds by default, bounds one try at one server. `attempts`, 2 by default, is how many times the resolver goes through its servers. The `timeout` of a call bounds the whole call and throws `LookupTimedOut` when it passes. Each timeout is a finite number of seconds, greater than 0 and at most 86,400. [Timeouts and clocks](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/system.md#timeouts-and-clocks) says which clock measures each. A scope's timeout or cancellation around a call passes through as async's `TimedOut` or `Cancelled`. No other async exception leaves a lookup.
+- **The cache.** The package's own client keeps answers for their TTL, in memory and in the PSR-16 cache you pass as `cache`. See [Caching](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/caching.md).
+- **Logs and events.** A PSR-3 `logger` gets each question at `debug`. It gets a `warning` when the resolver puts a silent server after the others, and a `notice` when the package's own client takes over from a system service. A PSR-14 dispatcher passed as `events` receives `Events\QuestionAnswered` or `Events\QuestionFailed` for each question put to a source, with its `source`, `server` and `seconds`. An answer also has `exists`, which tells "no such name" from "nothing of that type" where the source can.
 - **Closing.** `close()` closes the resolver's sockets. A lookup it cuts off, and every later call, throws `ResolverClosed`.
-- **Tasks and runtimes.** One resolver serves every task of a program and may be kept from one runtime to the next; every call also works outside a runtime and returns once it is complete. A runtime nested inside a task of another needs a resolver of its own, and a fork belongs between lookups, not inside one: [the system resolver](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/system.md#runtimes-and-forks) says why.
+- **Tasks and runtimes.** Share one resolver among the tasks of a program. Give a nested runtime a resolver of its own, and fork between lookups, not during one. See [Runtimes and forks](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/system.md#runtimes-and-forks).
 
 <code-snippet name="Usage" lang="php">
 use PsrComponents\Dns\Exceptions\{LookupFailed, LookupTimedOut, NameNotFound};
@@ -48,7 +49,9 @@ try {
 }
 </code-snippet>
 
-The resolver asks for `db.corp.example` and then `db`, each for both families at once. A server that answers "no such name" for both is an answer, and the search goes on; a server that fails ends the lookup with `LookupFailed`, and no other suffix is tried. [The system resolver](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/system.md) covers what `Resolver::system()` asks on each system and when it falls back, the two files it reads, forks and nested runtimes, and zones; [Records](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/records.md) lists every record class and how to build one.
+The resolver asks for `db.corp.example` and then `db`, each for both families at once. When a server answers "no such name" for both, the search goes on. When a server fails, the lookup ends with `LookupFailed` and tries no other suffix.
+
+[The system resolver](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/system.md) covers what `Resolver::system()` asks on each system, the files it reads, and zones. [Records](https://github.com/psr-components/psr-components/blob/main/packages/dns/docs/records.md) lists every record class and how to build one.
 
 ### Testing
 
@@ -71,7 +74,14 @@ expect(primaryAddress($resolver, 'db.example.com'))->toBe('192.0.2.7');
 $resolver->assertResolved('db.example.com');
 </code-snippet>
 
-`FakeResolver` implements `ResolverInterface` and nothing more, so code that takes the interface can be tested with it: it has no `timeout` argument and no `reverse()`. `returns()` answers `resolve()`, `records()` answers `query()` and `fails()` makes both throw what it is given. A name it was not told of is `NameNotFound` from `resolve()` and `[]` from `query()`, as with the real resolver, and an IP address comes back from `resolve()` in its canonical text. Names match without regard to letter case or a trailing dot. `resolved()` and `queried()` return the calls it recorded, and `reset()` forgets them and keeps what it was told. A failed `assertResolved()`, `assertQueried()` or `assertNothingAsked()` throws `Testing\AssertionFailed`, an `AssertionError`; a list of addresses that is empty or holds something other than an IP address, or a record of the wrong type, throws `Testing\InvalidExpectation`.
+`FakeResolver` implements only `ResolverInterface`: it has no `timeout` argument and no `reverse()`.
+
+- `returns()` answers `resolve()`, `records()` answers `query()`, and `fails()` makes both throw the exception you give it.
+- A name it was not told of throws `NameNotFound` from `resolve()` and returns `[]` from `query()`. `resolve()` returns an IP address in its canonical text.
+- Names match without regard to letter case or a trailing dot.
+- `resolved()` and `queried()` return the recorded calls. `reset()` forgets the calls and keeps the answers.
+- A failed `assertResolved()`, `assertQueried()` or `assertNothingAsked()` throws `Testing\AssertionFailed`, an `AssertionError`.
+- A list of addresses that is empty or holds something other than an IP address throws `Testing\InvalidExpectation`. So does a record of the wrong type.
 
 ### Best practices
 

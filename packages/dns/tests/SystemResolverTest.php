@@ -359,15 +359,19 @@ it('sends a lookup after resolv.conf is rewritten to the new server, asking it a
 
     fclose($probe);
     $clock = new FakeClock('2027-01-01 00:00:00');
-    $seen = $run(static fn(): array => NameServer::serve(systemServer('192.0.2.1'), static fn(NameServer $old): array => NameServer::serve(systemServer('192.0.2.2'), static function (NameServer $new) use ($old, $clock): array {
-        Platform::$override = Machine::make('BSD', resolvConf: "nameserver 127.0.0.1\n", port: $old->port);
-        $dns = Resolver::system(clock: $clock);
-        $first = $dns->query('example.com', Type::A);
-        systemRewrite("nameserver ::1\n", $clock);
-        $second = $dns->query('example.com', Type::A);
+    $seen = $run(static function () use ($clock): array {
+        [$oldListener, $newListener] = NameServer::reserveAll(['127.0.0.1', '::1']);
 
-        return [systemAddresses($first), systemAddresses($second), count($old->asked), systemNames($new)];
-    }, '::1', $old->port)));
+        return NameServer::serve(systemServer('192.0.2.1'), static fn(NameServer $old): array => NameServer::serve(systemServer('192.0.2.2'), static function (NameServer $new) use ($old, $clock): array {
+            Platform::$override = Machine::make('BSD', resolvConf: "nameserver 127.0.0.1\n", port: $old->port);
+            $dns = Resolver::system(clock: $clock);
+            $first = $dns->query('example.com', Type::A);
+            systemRewrite("nameserver ::1\n", $clock);
+            $second = $dns->query('example.com', Type::A);
+
+            return [systemAddresses($first), systemAddresses($second), count($old->asked), systemNames($new)];
+        }, '::1', listener: $newListener), listener: $oldListener);
+    });
 
     expect($seen)->toBe([['192.0.2.1'], ['192.0.2.2'], 1, ['example.com']]);
 })->with(Backends::runners());

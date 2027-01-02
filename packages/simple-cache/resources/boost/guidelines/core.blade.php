@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/simple-cache
 
-A PSR-16 simple cache for PHP 8.5 over any PSR-6 pool. Over the pools from psr-components/cache it reads and writes values directly, without building PSR-6 items.
+**A PSR-16 cache for PHP 8.5 over any PSR-6 pool.** Over the pools of psr-components/cache it reads and writes values directly, without building PSR-6 items.
 
 ### Quickstart
 
@@ -15,7 +15,7 @@ $cache->set('forecast.oslo', $forecast, 600);
 $forecast = $cache->get('forecast.oslo');
 </code-snippet>
 
-With no pool, `new SimpleCache()` keeps the 1,000 most recently used entries in memory for the life of the process.
+With no pool, `new SimpleCache()` keeps the 1,000 most recently used entries in the process.
 
 ### Usage
 
@@ -42,7 +42,7 @@ $weather->forecast('Oslo');
 $cache->assertWritten('forecast.Oslo', fn (Written $written): bool => $written->expiresAt !== null, times: 1);
 </code-snippet>
 
-`FakeSimpleCache` behaves like `SimpleCache` and also offers `assertNotWritten()`, `assertNothingWritten()`, `assertDeleted()` and `assertCleared()`.
+`FakeSimpleCache` behaves like `SimpleCache` and also has `assertNotWritten()`, `assertNothingWritten()`, `assertDeleted()` and `assertCleared()`.
 
 ### Best practices
 

@@ -103,6 +103,12 @@ final class SelectDriver implements Driver
         return self::readableNow($stream);
     }
 
+    #[Override]
+    public function flagged(mixed $stream): ?bool
+    {
+        return null;
+    }
+
     /** @param resource $stream */
     public static function readableNow(mixed $stream): ?bool
     {

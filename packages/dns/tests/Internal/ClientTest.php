@@ -242,7 +242,7 @@ it('asks a server that stayed silent for its 50 ms after the others for 30 secon
                     $seen[] = [clientAnswers($client->ask('example.com', 1, $trace)), clientOutcomes($trace), count($first->asked), count($second->asked)];
                 }
 
-                return [$seen, array_map(static fn(Logged $logged): array => [$logged->level, $logged->context === ['server' => $first->server, 'seconds' => 30], str_contains($logged->message, $first->server)], $logger->logged())];
+                return [$seen, array_map(static fn(Logged $logged): array => [$logged->level, $logged->context === ['server' => $first->server, 'seconds' => 30], str_contains($logged->message, $first->server), $logged->template], $logger->logged())];
             },
         ),
     ));
@@ -254,7 +254,7 @@ it('asks a server that stayed silent for its 50 ms after the others for 30 secon
             [["\xc0\x00\x02\x02"], [], 1, 3],
             [["\xc0\x00\x02\x01"], [], 2, 3],
         ],
-        [[LogLevel::Warning, true, true]],
+        [[LogLevel::Warning, true, true, 'The name server {server} did not answer and is asked after the others for {seconds} seconds.']],
     ]);
 })->with(Backends::runners());
 
@@ -563,7 +563,7 @@ it('counts a send the system refuses as a server that cannot be reached', functi
     expect($seen)->toBe([["\xc0\x00\x02\x01"], true, [true], 1]);
 })->with(Scripted::runners());
 
-it('answers from the second server in under 1 s, not after the first\'s serverTimeout of 10 s, when nothing listens on the first, and sets the first aside for 30 seconds of its own clock', function (Closure $path, Closure $run): void {
+it('answers from the second server in under 1 s, not after the first\'s serverTimeout of 10 s, when nothing listens on the first, and asks the first again first at each lookup, with no warning', function (Closure $path, Closure $run): void {
     [$seen, $elapsed] = $path(static fn(): array => $run(static fn(): array => NameServer::serve(
         static fn(Query $query): string => $query->reply()->a('192.0.2.2')->bytes(),
         static function (NameServer $second): array {
@@ -581,7 +581,7 @@ it('answers from the second server in under 1 s, not after the first\'s serverTi
             }
 
             return [
-                [$seen, array_map(static fn(Logged $logged): array => [$logged->level, $logged->context === ['server' => "127.0.0.1:{$closed}", 'seconds' => 30], str_contains($logged->message, 'could not be reached')], $logger->logged())],
+                [$seen, $logger->logged()],
                 (hrtime(true) - $began) / 1_000_000_000,
             ];
         },
@@ -590,11 +590,11 @@ it('answers from the second server in under 1 s, not after the first\'s serverTi
     expect($seen)->toBe([
         [
             [["\xc0\x00\x02\x02"], ['cannot be reached'], 1],
-            [["\xc0\x00\x02\x02"], [], 2],
-            [["\xc0\x00\x02\x02"], [], 3],
+            [["\xc0\x00\x02\x02"], ['cannot be reached'], 2],
+            [["\xc0\x00\x02\x02"], ['cannot be reached'], 3],
             [["\xc0\x00\x02\x02"], ['cannot be reached'], 4],
         ],
-        [[LogLevel::Warning, true, true], [LogLevel::Warning, true, true]],
+        [],
     ])->and($elapsed)->toBeLessThan(1.0);
 })->with(Paths::both())->with(Backends::runners());
 
@@ -639,6 +639,44 @@ it('warns once of a server that is silent for its 50 ms in one lookup and unreac
     });
 
     expect($seen)->toBe([['no reply'], ['cannot be reached'], 1]);
+})->with(Scripted::runners());
+
+it('asks a server whose send the system refused once first again at the next lookup, gets its answer, and warns of nothing', function (Closure $run): void {
+    $seen = $run(static function (): array {
+        $operations = Loop::strand()?->loop->operations();
+
+        if (!$operations instanceof ScriptedOperations) {
+            return [];
+        }
+
+        $sent = 0;
+        $operations->sending = static function (string $datagram) use (&$sent): void {
+            if ((ord($datagram[2]) & 0x80) === 0 && $sent++ === 0) {
+                throw new PeerUnreachable('127.0.0.1', 53, 'Connection refused');
+            }
+        };
+
+        return NameServer::serve(
+            static fn(Query $query): string => $query->reply()->a('192.0.2.1')->bytes(),
+            static fn(NameServer $first): array => NameServer::serve(
+                static fn(Query $query): string => $query->reply()->a('192.0.2.2')->bytes(),
+                static function (NameServer $second) use ($first): array {
+                    $logger = new FakeLogger();
+                    $client = Clients::to([$first->server, $second->server], reports: new Reports($logger));
+                    $seen = [];
+
+                    foreach ([1, 2] as $lookup) {
+                        $trace = new Trace();
+                        $seen[] = [clientAnswers($client->ask("lookup{$lookup}.example", 1, $trace)), clientOutcomes($trace)];
+                    }
+
+                    return [...$seen, count($first->asked), count($logger->logged())];
+                },
+            ),
+        );
+    });
+
+    expect($seen)->toBe([[["\xc0\x00\x02\x02"], ['cannot be reached']], [["\xc0\x00\x02\x01"], []], 1, 0]);
 })->with(Scripted::runners());
 
 it('counts a server whose address async will not take as one that cannot be reached, and uses the answer of the next server', function (Closure $run): void {

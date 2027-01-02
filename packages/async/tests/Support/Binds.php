@@ -74,6 +74,12 @@ final class Binds implements Driver
     }
 
     #[Override]
+    public function flagged(mixed $stream): ?bool
+    {
+        return $this->inner->flagged($stream);
+    }
+
+    #[Override]
     public function wait(?int $nanoseconds): array
     {
         return $this->inner->wait($nanoseconds);

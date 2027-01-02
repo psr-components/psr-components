@@ -13,10 +13,12 @@
     "caching",
     "cache-pool",
     "apcu",
-    "filesystem",
-    "tags",
+    "filesystem-cache",
+    "cache-tags",
     "stampede-protection",
-    "fake"
+    "fake",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

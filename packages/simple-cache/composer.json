@@ -12,7 +12,9 @@
     "simple-cache",
     "cache",
     "caching",
-    "fake"
+    "fake",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

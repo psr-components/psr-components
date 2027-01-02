@@ -41,6 +41,8 @@ final class Loop implements Scheduler
 
     private const string STALLED = 'A task ran for {seconds} seconds without suspending; its closure is defined at {file}:{line}.';
 
+    public static int $polls = 0;
+
     private static ?Strand $current = null;
 
     private static ?self $default = null;
@@ -468,6 +470,12 @@ final class Loop implements Scheduler
     public function readable(mixed $stream): ?bool
     {
         return ($this->driver ?? $this->driver())->readable($stream);
+    }
+
+    /** @param resource $stream */
+    public function flagged(mixed $stream): ?bool
+    {
+        return ($this->driver ?? $this->driver())->flagged($stream);
     }
 
     /** @param resource $stream */
@@ -1014,6 +1022,8 @@ final class Loop implements Scheduler
 
     private function poll(?int $timeout): void
     {
+        ++self::$polls;
+
         if (Signalbox::$open > 0) {
             $waiters = $this->interruptible($timeout);
         } else {
@@ -1023,6 +1033,7 @@ final class Loop implements Scheduler
         foreach ($waiters as $waiter) {
             if ($waiter instanceof Strand) {
                 $waiter->stream = null;
+                $waiter->polled = self::$polls;
 
                 if ($waiter->state !== Strand::WAITING) {
                     continue;

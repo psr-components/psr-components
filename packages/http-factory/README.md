@@ -1,6 +1,10 @@
 # psr-components/http-factory
 
-PSR-17 HTTP factories for PHP 8.5. One `HttpFactory` implements all six factory interfaces and builds [psr-components/http-message](https://github.com/psr-components/http-message) objects. It is faster than nyholm/psr7 and guzzlehttp/psr7 on every method except `createStreamFromFile()` ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md)).
+**All six PSR-17 factories for PHP 8.5 in one class.** `HttpFactory` builds [psr-components/http-message](https://github.com/psr-components/http-message) objects and validates as they do.
+
+- **One object for every factory parameter.** Pass the same `HttpFactory` wherever a library asks for a PSR-17 factory.
+- **Fast.** `createRequest()` from a URI string takes 0.65 μs, against 0.87 μs for nyholm/psr7 and 2.71 μs for guzzlehttp/psr7. It is faster than both on every method except `createStreamFromFile()` ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http-factory)).
+- **The same checks as `new`.** A bad method, status code, URI, or header throws the same exception as the message's constructor.
 
 ## Installation
 
@@ -20,11 +24,8 @@ $request = $factory->createRequest('POST', 'https://api.example.com/users')
     ->withBody($factory->createStream('{"name":"Ada"}'));
 ```
 
-Pass the same instance wherever a library asks for a `RequestFactoryInterface`, `ResponseFactoryInterface`, `ServerRequestFactoryInterface`, `StreamFactoryInterface`, `UploadedFileFactoryInterface` or `UriFactoryInterface`.
-
 ## Usage
 
-- Arguments are validated by http-message, so a bad method, status code, URI or header throws the same exception as `new`.
 - `createServerRequest()` stores `$serverParams` as given and reads no headers from them. To build a request from `$_SERVER`, use `ServerRequest::fromGlobals()`.
 - `createStreamFromFile()` opens any stream wrapper, including `php://`, so never pass it a path from a client.
 
@@ -41,7 +42,7 @@ There are no fakes. `HttpFactory` does no I/O apart from `createStreamFromFile()
 | `InvalidFileMode` | the mode isn't a valid `fopen()` mode, such as `r`, `w+` or `rb`      |
 | `FileNotOpened`   | the file is missing or a directory, or `fopen()` fails                |
 
-The first three extend `InvalidArgumentException` and `FileNotOpened` extends `RuntimeException`, as PSR-17 expects. Everything else comes from http-message.
+The first three extend `InvalidArgumentException` and `FileNotOpened` extends `RuntimeException`, as PSR-17 expects.
 
 ---
 

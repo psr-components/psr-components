@@ -1,6 +1,6 @@
 {
   "name": "psr-components/async",
-  "description": "A Fiber runtime for PHP 8.5 with structured concurrency: tasks in scopes, channels, timeouts and cancellation, on stream_select or PHP 8.6's Io\\Poll, with no extension required.",
+  "description": "Structured concurrency for PHP 8.5 on Fibers, with no extension required: tasks in scopes, channels, timeouts, cancellation, sockets and TLS.",
   "license": [
     "MIT",
     "Apache-2.0"
@@ -9,10 +9,15 @@
   "keywords": [
     "async",
     "fibers",
-    "event-loop",
     "structured-concurrency",
     "concurrency",
-    "non-blocking"
+    "event-loop",
+    "non-blocking",
+    "channels",
+    "sockets",
+    "tls",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

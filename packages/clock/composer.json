@@ -12,7 +12,10 @@
     "clock",
     "time",
     "sleep",
-    "fake"
+    "fake",
+    "fake-clock",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

@@ -1,6 +1,6 @@
 {
   "name": "psr-components/ext-http",
-  "description": "The optional psr_http extension for PHP 8.5: accelerates psr-components/http-client, starting with HTTP/3 over QUIC through a bundled ngtcp2 and the system OpenSSL.",
+  "description": "The optional psr_http extension for PHP 8.5: runs the QUIC transport of psr-components/http-client in C, on a bundled ngtcp2 and the OpenSSL that PHP links.",
   "license": [
     "MIT",
     "Apache-2.0"
@@ -8,7 +8,8 @@
   "type": "php-ext",
   "keywords": [
     "psr-components",
-    "extension",
+    "php-extension",
+    "pie",
     "http",
     "http3",
     "quic",

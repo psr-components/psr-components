@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/log
 
-PSR-3 logging for PHP 8.5. `Logger` writes line or JSON records to a stream and never lets a failed write crash the code that logs, `NullLogger` is a do-nothing default for libraries, and `FakeLogger` asserts on message templates, so a test doesn't break when a context value changes. All three reject levels PSR-3 doesn't define.
+**A PSR-3 logger for PHP 8.5 that never lets a failed write crash the code that logs.** `Logger` writes line or JSON records to a stream. `NullLogger` is a do-nothing default for libraries, and `FakeLogger` asserts on message templates.
 
 ### Quickstart
 
@@ -22,7 +22,7 @@ With no arguments, `new Logger()` writes every level to standard error as lines 
 - In a library, type the parameter `LoggerInterface $logger = new NullLogger()` so logging stays opt-in.
 - A level is a `LogLevel` case or its PSR-3 string. Anything else, such as `'WARNING'`, throws `InvalidLogLevel`, from `NullLogger` too and even when the record would be dropped.
 - `{key}` placeholders take the context value under `key`. Scalars, `null`, dates, enums, exceptions and `Stringable` objects fill in; arrays and other objects leave the placeholder as it is.
-- Line output escapes control characters, and both formats escape Unicode line separators and bidirectional overrides, so a logged value can't forge a log line or reorder text in a terminal.
+- Line output escapes control characters. Both formats escape Unicode line separators and bidirectional overrides.
 - Context that JSON can't hold is written as a placeholder such as `[object Foo]` or `"NAN"`. An exception is written as its class, message, code, file and line, without the trace.
 - A path that can't be opened, or a stream opened read-only, throws at construction. A stream that fails later, because it was closed or the disk is full, drops records without a warning.
 - `Logger` closes a stream it opened from a path and never closes one you passed in.
@@ -43,7 +43,7 @@ $logger->assertLogged(match: fn(Logged $record): bool => $record->context['delay
 $logger->assertNotLogged(LogLevel::Error);
 </code-snippet>
 
-`assertLogged()`, `assertNotLogged()` and `assertNothingLogged()` compare a string with the message template, not the interpolated message, and `logged()` returns every `Logged` record.
+`assertLogged()`, `assertNotLogged()` and `assertNothingLogged()` compare a string with the message template, not the interpolated message. `logged()` returns every `Logged` record. A failed assertion throws `Testing\AssertionFailed`, an `AssertionError`. A negative `times` or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
 
 ### Best practices
 

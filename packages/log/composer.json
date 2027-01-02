@@ -13,7 +13,9 @@
     "logger",
     "logging",
     "json",
-    "fake"
+    "fake",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

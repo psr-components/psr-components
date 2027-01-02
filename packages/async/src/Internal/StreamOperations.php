@@ -168,6 +168,7 @@ final readonly class StreamOperations implements Operations
         $imported = $socket->imported;
         $address = $to instanceof Endpoint && $socket->remote === null ? $to->label : '';
         $fulls = 0;
+        $unstamped = null;
 
         for (;;) {
             if ($imported instanceof \Socket) {
@@ -183,7 +184,10 @@ final readonly class StreamOperations implements Operations
                     return true;
                 }
 
-                $warning = socket_strerror(socket_last_error($imported));
+                $error = socket_last_error($imported);
+                $warning = socket_strerror($error);
+                $long = $error === SOCKET_EMSGSIZE;
+                $full = $error === SOCKET_EWOULDBLOCK || $error === SOCKET_ENOBUFS;
             } else {
                 Warnings::start();
 
@@ -198,14 +202,25 @@ final readonly class StreamOperations implements Operations
                 }
 
                 $warning = trim((string) preg_replace('/\A\w+\(\): /', '', array_pop($caught) ?? ''));
+                $long = Warnings::tooLong($warning);
+                $full = Warnings::full($warning);
             }
 
-            if (Warnings::tooLong($warning)) {
-                throw new InvalidOption('datagram', sprintf('is %d bytes, more than this socket sends in one datagram (%s); send smaller datagrams', strlen($datagram), $warning));
+            if ($long) {
+                if ($unstamped !== null) {
+                    $socket->reportedIn = $unstamped;
+
+                    throw new InvalidOption('datagram', sprintf('is %d bytes, more than this socket sends in one datagram (%s); send smaller datagrams', strlen($datagram), $warning));
+                }
+
+                $unstamped = $socket->reportedIn;
+                $socket->reportedIn = Loop::$polls;
+
+                continue;
             }
 
-            if (!Warnings::full($warning)) {
-                ++$socket->reports;
+            if (!$full) {
+                $socket->reportedIn = Loop::$polls;
 
                 if ($to instanceof Endpoint) {
                     throw new PeerUnreachable($to->address, $to->port ?? 0, $warning);
@@ -233,7 +248,6 @@ final readonly class StreamOperations implements Operations
             return $this->receiveFrom($strand, $socket, $limit, $until, $or)[0] ?? null;
         }
 
-        $reports = $socket->reports;
         $imported = $socket->imported;
 
         if ($imported === null) {
@@ -258,27 +272,25 @@ final readonly class StreamOperations implements Operations
             $stream = $socket->stream;
 
             for (;;) {
-                $readable = $told ? true : $strand->loop->readable($stream);
+                $stale = $told && $socket->reportedIn >= $strand->polled;
+                $readable = $told && !$stale ? true : $strand->loop->readable($stream);
 
-                if ($readable === false) {
+                if ($readable !== false) {
+                    $datagram = @stream_socket_recvfrom($stream, $limit);
+
+                    if ($datagram !== false) {
+                        return $datagram;
+                    }
+
+                    if ($readable === true && (!$told || $stale || $strand->loop->flagged($stream) !== false)) {
+                        throw self::unreachable($socket, self::UNKNOWN);
+                    }
+                }
+
+                if (!$told) {
                     return null;
                 }
 
-                $datagram = @stream_socket_recvfrom($stream, $limit);
-
-                if ($datagram !== false) {
-                    return $datagram;
-                }
-
-                if ($readable === null) {
-                    return null;
-                }
-
-                if ($socket->reports === $reports) {
-                    throw self::unreachable($socket, self::UNKNOWN);
-                }
-
-                $reports = $socket->reports;
                 $told = self::heed($strand, $socket, $until, $or, true);
 
                 if ($told === null) {

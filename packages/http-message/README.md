@@ -1,6 +1,11 @@
 # psr-components/http-message
 
-PSR-7 HTTP messages for PHP 8.5. Every `with` method carries `#[\NoDiscard]`, so PHP warns when you drop the copy it returns; a header value with a line break is rejected when you set it; and URIs are parsed by PHP 8.5's native RFC 3986 parser. It matches or beats nyholm/psr7 and guzzlehttp/psr7 on every benchmarked operation ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http-message)).
+**PSR-7 messages for PHP 8.5 that refuse what HTTP does not allow.** Every `with` method carries `#[\NoDiscard]`, so PHP warns when you drop the copy it returns. PHP 8.5's native RFC 3986 parser parses URIs.
+
+- **No header injection.** A header value with a carriage return, a line feed, or a NUL byte throws `InvalidHeader`.
+- **Fast.** It parses a full URI in 0.40 μs, against 0.63 μs for nyholm/psr7 and 3.54 μs for guzzlehttp/psr7. It matches or beats both on every benchmarked operation ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#http-message)).
+- **Failures are exceptions.** A failed stream read, write, or seek throws `StreamFailed` instead of raising a warning.
+- **Proxy headers stay untrusted.** `ServerRequest::fromGlobals()` never trusts `X-Forwarded-*` headers.
 
 ## Installation
 
@@ -28,7 +33,7 @@ A string body becomes a `Stream`, and the `Host` header comes from the URI.
 - Header names must be RFC 9110 tokens, and values with a carriage return, line feed or NUL byte throw `InvalidHeader`. Values are trimmed, and integers and floats become strings.
 - `Uri` getters return each part as written, still escaped, except that the scheme and host are lowercase and a default port reads as `null`.
 - Hosts must be ASCII: convert an international domain name with `idn_to_ascii()` first. IPv6 zone IDs aren't supported.
-- A failed stream read, write or seek throws `StreamFailed` instead of raising a warning. `getSize()` returns `null` for pipes, sockets, and other streams of unknown length.
+- `getSize()` returns `null` for pipes, sockets, and other streams of unknown length.
 - `ServerRequest::fromGlobals()` builds a request from the superglobals, or from the arrays you pass in their place, so tests pass all five. It never trusts `X-Forwarded-*` headers; behind a proxy you trust, read them yourself and call `withUri()`.
 - `fromGlobals()` leaves out a header field HTTP doesn't allow, but throws `InvalidMethod` for a bad method: catch it and answer 400.
 - Under the CLI, `UploadedFile::moveTo()` renames the file instead of calling `move_uploaded_file()`, so never build an `UploadedFile` from a path a client sent.

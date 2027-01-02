@@ -13,7 +13,8 @@
     "hypermedia",
     "link-header",
     "rfc8288",
-    "web-linking"
+    "web-linking",
+    "psr-components"
   ],
   "authors": [
     {

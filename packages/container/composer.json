@@ -10,11 +10,14 @@
     "psr",
     "psr-11",
     "container",
+    "di-container",
     "dependency-injection",
     "autowiring",
     "scopes",
     "lazy-objects",
-    "fake"
+    "fake",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

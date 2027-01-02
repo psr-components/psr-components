@@ -142,6 +142,12 @@ final class Scripted implements Driver
     }
 
     #[Override]
+    public function flagged(mixed $stream): ?bool
+    {
+        return $this->inner->flagged($stream);
+    }
+
+    #[Override]
     public function wait(?int $nanoseconds): array
     {
         self::$waits[] = $nanoseconds;

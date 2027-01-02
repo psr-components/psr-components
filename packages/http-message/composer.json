@@ -15,7 +15,8 @@
     "response",
     "stream",
     "uri",
-    "immutable"
+    "immutable",
+    "psr-components"
   ],
   "authors": [
     {

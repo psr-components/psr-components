@@ -9,12 +9,14 @@
   "keywords": [
     "psr",
     "psr-17",
+    "psr-7",
     "http",
     "http-factory",
     "request",
     "response",
     "stream",
-    "uri"
+    "uri",
+    "psr-components"
   ],
   "authors": [
     {
