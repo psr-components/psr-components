@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 108 of 108.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Io/Connection.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Io/Connection.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -70,19 +70,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      45
      46             private bool $open = true;
      47
-+    48   777x      public function __construct(public readonly string $origin, NetConnection|QuicConnection $transport, public readonly string $protocol = '1.1')
++    48   778x      public function __construct(public readonly string $origin, NetConnection|QuicConnection $transport, public readonly string $protocol = '1.1')
      49             {
-+    50   777x          $this->kick = new Condition();
-+    51   777x          $this->budget = new Budget();
++    50   778x          $this->kick = new Condition();
++    51   778x          $this->budget = new Budget();
      52
-+    53   777x          if ($transport instanceof QuicConnection) {
++    53   778x          if ($transport instanceof QuicConnection) {
 +    54   149x              $this->quic = $transport;
 +    55   149x              $this->tcp = null;
 +    56   149x              $this->secure = false;
      57                 } else {
-+    58   636x              $this->quic = null;
-+    59   636x              $this->tcp = $transport;
-+    60   636x              $this->secure = $transport->tls instanceof TlsInfo;
++    58   637x              $this->quic = null;
++    59   637x              $this->tcp = $transport;
++    60   637x              $this->secure = $transport->tls instanceof TlsInfo;
      61                 }
      62             }
      63
@@ -170,7 +170,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   145   541x          $this->budget->pace();
     146
 +   147   541x          if ($deadline->passed()) {
-+   148     7x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
++   148     6x              throw new Failure(NetworkFailure::Timeout, 'the timeout passed');
     149                 }
     150
     151                 try {
@@ -190,9 +190,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     165                 }
     166
 +   167   528x          if ($data === '') {
-+   168    31x              $this->reusable = false;
++   168    30x              $this->reusable = false;
     169
-+   170    31x              return '';
++   170    30x              return '';
     171                 }
     172
 +   173   526x          $this->received = true;
@@ -228,14 +228,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   203   534x          $this->received = false;
     204             }
     205
-+   206   113x      public function alive(): bool
++   206   111x      public function alive(): bool
     207             {
-+   208   113x          if ($this->session instanceof Multiplexed) {
-+   209    65x              return $this->session->alive();
++   208   111x          if ($this->session instanceof Multiplexed) {
++   209    64x              return $this->session->alive();
     210                 }
     211
     212                 try {
-+   213    48x              return $this->tcp()->read(1, 0) === null;
++   213    47x              return $this->tcp()->read(1, 0) === null;
 +   214     2x          } catch (ConnectionLost|SocketClosed) {
 +   215     2x              return false;
     216                 }

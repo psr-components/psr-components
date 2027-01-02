@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 37 of 37.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/TlsPolicy.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Internal/TlsPolicy.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -51,39 +51,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      28             ];
      29
      30             /** @return array<string, mixed> */
-+    31   373x      public static function client(TlsClient $tls, ?string $address): array
++    31   374x      public static function client(TlsClient $tls, ?string $address): array
      32             {
-+    33   373x          $name = $tls->name;
-+    34   373x          $peer = $name ?? $address;
++    33   374x          $name = $tls->name;
++    34   374x          $peer = $name ?? $address;
      35
-+    36   373x          if ($peer === null && $tls->verify) {
++    36   374x          if ($peer === null && $tls->verify) {
 +    37     2x              throw new InvalidOption('name', 'is required to verify a connection that has no IP address: pass the host name its certificate is for, or use TlsClient::insecure() to verify nothing');
      38                 }
      39
-+    40   371x          $options = [
-+    41   371x              'ciphers' => $tls->legacy ? self::LEGACY : self::SUITES,
-+    42   371x              'disable_compression' => true,
-+    43   371x              'honor_cipher_order' => false,
-+    44   371x              'verify_peer' => $tls->verify,
-+    45   371x              'verify_peer_name' => $tls->verify,
-+    46   371x              'allow_self_signed' => false,
-+    47   371x              'SNI_enabled' => $name !== null,
-+    48   371x              'peer_name' => $peer ?? '',
-+    49   371x          ];
++    40   372x          $options = [
++    41   372x              'ciphers' => $tls->legacy ? self::LEGACY : self::SUITES,
++    42   372x              'disable_compression' => true,
++    43   372x              'honor_cipher_order' => false,
++    44   372x              'verify_peer' => $tls->verify,
++    45   372x              'verify_peer_name' => $tls->verify,
++    46   372x              'allow_self_signed' => false,
++    47   372x              'SNI_enabled' => $name !== null,
++    48   372x              'peer_name' => $peer ?? '',
++    49   372x          ];
      50
-+    51   371x          if ($tls->alpn !== []) {
-+    52   141x              $options['alpn_protocols'] = implode(',', $tls->alpn);
++    51   372x          if ($tls->alpn !== []) {
++    52   142x              $options['alpn_protocols'] = implode(',', $tls->alpn);
      53                 }
      54
-+    55   371x          if ($tls->caFile !== null) {
-+    56   319x              $options['cafile'] = $tls->caFile;
++    55   372x          if ($tls->caFile !== null) {
++    56   320x              $options['cafile'] = $tls->caFile;
      57                 }
      58
-+    59   371x          if ($tls->caPath !== null) {
++    59   372x          if ($tls->caPath !== null) {
 +    60     4x              $options['capath'] = $tls->caPath;
      61                 }
      62
-+    63   371x          return $options;
++    63   372x          return $options;
      64             }
      65
      66             /** @return array<string, mixed> */
@@ -108,10 +108,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      85              * @param array<string, mixed> $policy
      86              * @param list<array-key> $inherited
      87              */
-+    88   370x      public static function refuseInherited(array $policy, array $inherited): void
++    88   371x      public static function refuseInherited(array $policy, array $inherited): void
      89             {
-+    90   370x          foreach (self::UNCLEARABLE as $key => $remedy) {
-+    91   370x              if (in_array($key, $inherited, true) && !array_key_exists($key, $policy)) {
++    90   371x          foreach (self::UNCLEARABLE as $key => $remedy) {
++    91   371x              if (in_array($key, $inherited, true) && !array_key_exists($key, $policy)) {
 +    92     8x                  throw new InvalidOption('tls', sprintf('cannot be used here: this stream already carries %1$s, which another connection set and which cannot be cleared, because connections accepted from one listener share their TLS settings; %2$s, or secure this connection on a listener of its own', $key, $remedy));
      93                     }
      94                 }

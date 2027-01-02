@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 8 of 8.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Safety.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Safety.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -37,9 +37,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    20    30x          return in_array(strtoupper($request->getMethod()), self::SAFE, true) || $request->hasHeader('Idempotency-Key');
      21             }
      22
-+    23   130x      public static function resendable(RequestInterface $request): bool
++    23   128x      public static function resendable(RequestInterface $request): bool
      24             {
-+    25   130x          return $request->getBody()->isSeekable() || self::presumedEmpty($request);
++    25   128x          return $request->getBody()->isSeekable() || self::presumedEmpty($request);
      26             }
      27
 +    28    63x      public static function presumedEmpty(RequestInterface $request): bool

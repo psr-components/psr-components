@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 2 of 2.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Io/Resolvers.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Io/Resolvers.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -37,9 +37,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         {
      15             private static ?ResolverInterface $shared = null;
      16
-+    17   745x      public static function shared(): ResolverInterface
++    17   746x      public static function shared(): ResolverInterface
      18             {
-+    19   745x          return self::$shared ??= self::for(PHP_OS_FAMILY);
++    19   746x          return self::$shared ??= self::for(PHP_OS_FAMILY);
      20             }
      21
 +    22     6x      public static function for(string $family): ResolverInterface

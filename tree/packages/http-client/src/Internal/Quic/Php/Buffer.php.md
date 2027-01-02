@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 20 of 20.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/Php/Buffer.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Quic/Php/Buffer.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -36,14 +36,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13
      14             private readonly int $length;
      15
-+    16   932x      public function __construct(private readonly string $bytes, private readonly TransportError|int $code = TransportError::FrameEncodingError)
++    16   940x      public function __construct(private readonly string $bytes, private readonly TransportError|int $code = TransportError::FrameEncodingError)
      17             {
-+    18   932x          $this->length = strlen($bytes);
++    18   940x          $this->length = strlen($bytes);
      19             }
      20
-+    21   781x      public function u8(): int
++    21   789x      public function u8(): int
      22             {
-+    23   781x          return ord($this->bytes(1)[0]);
++    23   789x          return ord($this->bytes(1)[0]);
      24             }
      25
 +    26     2x      public function u16(): int
@@ -53,35 +53,35 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    30     1x          return (ord($bytes[0]) << 8) | ord($bytes[1]);
      31             }
      32
-+    33   769x      public function u32(): int
++    33   777x      public function u32(): int
      34             {
-+    35   769x          $bytes = $this->bytes(4);
++    35   777x          $bytes = $this->bytes(4);
      36
-+    37   762x          return (ord($bytes[0]) << 24) | (ord($bytes[1]) << 16) | (ord($bytes[2]) << 8) | ord($bytes[3]);
++    37   770x          return (ord($bytes[0]) << 24) | (ord($bytes[1]) << 16) | (ord($bytes[2]) << 8) | ord($bytes[3]);
      38             }
      39
-+    40   783x      public function varint(): int
++    40   791x      public function varint(): int
      41             {
-+    42   783x          $first = ord($this->bytes(1)[0]);
-+    43   781x          $value = $first & 0x3f;
++    42   791x          $first = ord($this->bytes(1)[0]);
++    43   789x          $value = $first & 0x3f;
      44
-+    45   781x          for ($remaining = (1 << ($first >> 6)) - 1; $remaining > 0; --$remaining) {
-+    46   679x              $value = ($value << 8) | ord($this->bytes(1)[0]);
++    45   789x          for ($remaining = (1 << ($first >> 6)) - 1; $remaining > 0; --$remaining) {
++    46   687x              $value = ($value << 8) | ord($this->bytes(1)[0]);
      47                 }
      48
-+    49   778x          return $value;
++    49   786x          return $value;
      50             }
      51
-+    52   931x      public function bytes(int $count): string
++    52   939x      public function bytes(int $count): string
      53             {
-+    54   931x          if ($count < 0 || $count > $this->length - $this->offset) {
++    54   939x          if ($count < 0 || $count > $this->length - $this->offset) {
 +    55    39x              throw new ProtocolError($this->code, sprintf('Needed %d bytes at offset %d of %d; the peer sent a truncated field, so close the connection.', $count, $this->offset, $this->length));
      56                 }
      57
-+    58   926x          $slice = substr($this->bytes, $this->offset, $count);
-+    59   926x          $this->offset += $count;
++    58   934x          $slice = substr($this->bytes, $this->offset, $count);
++    59   934x          $this->offset += $count;
      60
-+    61   926x          return $slice;
++    61   934x          return $slice;
      62             }
      63
 +    64     3x      public function rest(): string
@@ -94,14 +94,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    71     3x          return $this->length - $this->offset;
      72             }
      73
-+    74   740x      public function offset(): int
++    74   748x      public function offset(): int
      75             {
-+    76   740x          return $this->offset;
++    76   748x          return $this->offset;
      77             }
      78
-+    79   763x      public function done(): bool
++    79   771x      public function done(): bool
      80             {
-+    81   763x          return $this->offset === $this->length;
++    81   771x          return $this->offset === $this->length;
      82             }
      83         }
 ```

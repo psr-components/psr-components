@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 3 of 3.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Record/A.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Record/A.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -34,7 +34,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      11         final readonly class A implements RecordInterface
      12         {
      13             /** @internal */
-+    14   400x      public function __construct(
++    14   408x      public function __construct(
      15                 #[Override]
      16                 public string $name,
      17                 #[Override]
@@ -44,13 +44,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21                 #[Override]
      22                 public string $data,
      23                 public string $address,
-+    24   400x      ) {}
++    24   408x      ) {}
      25
-+    26   214x      public static function of(string $name, string $address, int $ttl = 300): self
++    26   222x      public static function of(string $name, string $address, int $ttl = 300): self
      27             {
-+    28   214x          $data = Fields::address('address', $address, false);
++    28   222x          $data = Fields::address('address', $address, false);
      29
-+    30   209x          return new self(Fields::name('name', $name), 1, Fields::ttl($ttl), $data, (string) inet_ntop($data));
++    30   217x          return new self(Fields::name('name', $name), 1, Fields::ttl($ttl), $data, (string) inet_ntop($data));
      31             }
      32         }
 ```

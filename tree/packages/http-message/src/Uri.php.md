@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 127 of 127.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-message/src/Uri.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-message/src/Uri.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -54,18 +54,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      37
      38             private string $fragment;
      39
-+    40  1564x      public function __construct(string $uri = '')
++    40  1565x      public function __construct(string $uri = '')
      41             {
-+    42  1564x          if (preg_match(self::FAST, $uri, $matches) === 1) {
-+    43  1323x              $this->scheme = strtolower($matches[1]);
-+    44  1323x              $this->userInfo = $matches[2];
-+    45  1323x              $this->host = strtolower($matches[3]);
-+    46  1323x              $this->port = ($matches[4] ?? '') === '' ? null : self::port((int) $matches[4]);
-+    47  1319x              $this->path = $matches[5] ?? '';
-+    48  1319x              $this->query = $matches[6] ?? '';
-+    49  1319x              $this->fragment = $matches[7] ?? '';
++    42  1565x          if (preg_match(self::FAST, $uri, $matches) === 1) {
++    43  1324x              $this->scheme = strtolower($matches[1]);
++    44  1324x              $this->userInfo = $matches[2];
++    45  1324x              $this->host = strtolower($matches[3]);
++    46  1324x              $this->port = ($matches[4] ?? '') === '' ? null : self::port((int) $matches[4]);
++    47  1320x              $this->path = $matches[5] ?? '';
++    48  1320x              $this->query = $matches[6] ?? '';
++    49  1320x              $this->fragment = $matches[7] ?? '';
      50
-+    51  1319x              return;
++    51  1320x              return;
      52                 }
      53
 +    54   288x          $this->parse($uri);
@@ -115,9 +115,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      98             }
      99
     100             #[Override]
-+   101  1250x      public function getScheme(): string
++   101  1251x      public function getScheme(): string
     102             {
-+   103  1250x          return $this->scheme;
++   103  1251x          return $this->scheme;
     104             }
     105
     106             #[Override]
@@ -139,15 +139,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     122             }
     123
     124             #[Override]
-+   125  1465x      public function getHost(): string
++   125  1466x      public function getHost(): string
     126             {
-+   127  1465x          return $this->host;
++   127  1466x          return $this->host;
     128             }
     129
     130             #[Override]
-+   131  1543x      public function getPort(): ?int
++   131  1544x      public function getPort(): ?int
     132             {
-+   133  1543x          return $this->port === (self::DEFAULT_PORTS[$this->scheme] ?? null) ? null : $this->port;
++   133  1544x          return $this->port === (self::DEFAULT_PORTS[$this->scheme] ?? null) ? null : $this->port;
     134             }
     135
     136             #[Override]
@@ -184,18 +184,18 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     167
     168             #[Override]
     169             #[NoDiscard]
-+   170   688x      public function withUserInfo(string $user, ?string $password = null): static
++   170   686x      public function withUserInfo(string $user, ?string $password = null): static
     171             {
-+   172   688x          $userInfo = $user === '' ? '' : self::encode($user, '');
++   172   686x          $userInfo = $user === '' ? '' : self::encode($user, '');
     173
-+   174   688x          if ($userInfo !== '' && $password !== null && $password !== '') {
++   174   686x          if ($userInfo !== '' && $password !== null && $password !== '') {
 +   175     6x              $userInfo .= ':' . self::encode($password, ':');
     176                 }
     177
-+   178   688x          $new = clone $this;
-+   179   688x          $new->userInfo = $userInfo;
++   178   686x          $new = clone $this;
++   179   686x          $new->userInfo = $userInfo;
     180
-+   181   688x          return $new;
++   181   686x          return $new;
     182             }
     183
     184             #[Override]
@@ -245,22 +245,22 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     228
     229             #[Override]
     230             #[NoDiscard]
-+   231   602x      public function withQuery(string $query): static
++   231   600x      public function withQuery(string $query): static
     232             {
-+   233   602x          $new = clone $this;
-+   234   602x          $new->query = self::encode($query, ':@\/?');
++   233   600x          $new = clone $this;
++   234   600x          $new->query = self::encode($query, ':@\/?');
     235
-+   236   602x          return $new;
++   236   600x          return $new;
     237             }
     238
     239             #[Override]
     240             #[NoDiscard]
-+   241   583x      public function withFragment(string $fragment): static
++   241   581x      public function withFragment(string $fragment): static
     242             {
-+   243   583x          $new = clone $this;
-+   244   583x          $new->fragment = self::encode($fragment, ':@\/?');
++   243   581x          $new = clone $this;
++   244   581x          $new->fragment = self::encode($fragment, ':@\/?');
     245
-+   246   583x          return $new;
++   246   581x          return $new;
     247             }
     248
     249             #[Override]
@@ -314,13 +314,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   297   264x          $this->fragment = $parsed->getRawFragment() ?? '';
     298             }
     299
-+   300  1182x      private static function port(?int $port): ?int
++   300  1183x      private static function port(?int $port): ?int
     301             {
-+   302  1182x          if ($port !== null && ($port < 0 || $port > 65535)) {
++   302  1183x          if ($port !== null && ($port < 0 || $port > 65535)) {
 +   303    13x              throw new InvalidUri((string) $port, 'port', 'use a number from 0 to 65535');
     304                 }
     305
-+   306  1173x          return $port;
++   306  1174x          return $port;
     307             }
     308
 +   309    27x      private static function escape(string $uri): string
@@ -338,13 +338,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   321     4x          return $head . self::encode(substr($rest, 0, $hash), ':@\/?') . '#' . self::encode(substr($rest, $hash + 1), ':@\/?');
     322             }
     323
-+   324   633x      private static function encode(string $value, string $allowed): string
++   324   631x      private static function encode(string $value, string $allowed): string
     325             {
-+   326   633x          return (string) preg_replace_callback(
-+   327   633x              '/[^A-Za-z0-9\-._~!$&\'()*+,;=%' . $allowed . ']++|%(?![A-Fa-f0-9]{2})/',
-+   328   633x              static fn(array $match): string => rawurlencode($match[0]),
-+   329   633x              $value,
-+   330   633x          );
++   326   631x          return (string) preg_replace_callback(
++   327   631x              '/[^A-Za-z0-9\-._~!$&\'()*+,;=%' . $allowed . ']++|%(?![A-Fa-f0-9]{2})/',
++   328   631x              static fn(array $match): string => rawurlencode($match[0]),
++   329   631x              $value,
++   330   631x          );
     331             }
     332         }
 ```

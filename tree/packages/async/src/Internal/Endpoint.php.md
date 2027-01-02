@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Endpoint.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Internal/Endpoint.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -40,34 +40,34 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17
      18             public string $label;
      19
-+    20  2170x      private function __construct(public Kind $kind, public string $address, public ?int $port)
++    20  2817x      private function __construct(public Kind $kind, public string $address, public ?int $port)
      21             {
-+    22  2170x          if ($kind === Kind::Unix) {
++    22  2817x          if ($kind === Kind::Unix) {
 +    23   493x              $this->label = $address;
      24                 } else {
-+    25  1739x              $this->label = str_contains($address, ':') ? "[{$address}]:{$port}" : "{$address}:{$port}";
++    25  2387x              $this->label = str_contains($address, ':') ? "[{$address}]:{$port}" : "{$address}:{$port}";
      26                 }
      27             }
      28
-+    29  1623x      public static function tcp(string $address, int $port, string $option, bool $any = false): self
++    29  1642x      public static function tcp(string $address, int $port, string $option, bool $any = false): self
      30             {
-+    31  1623x          return self::ip(Kind::Tcp, $address, $port, $option, $any);
++    31  1642x          return self::ip(Kind::Tcp, $address, $port, $option, $any);
      32             }
      33
-+    34   594x      public static function udp(string $address, int $port, string $option, bool $any = false): self
++    34  1277x      public static function udp(string $address, int $port, string $option, bool $any = false): self
      35             {
-+    36   594x          return self::ip(Kind::Udp, $address, $port, $option, $any);
++    36  1277x          return self::ip(Kind::Udp, $address, $port, $option, $any);
      37             }
      38
-+    39   352x      public static function peer(string $to): self
++    39   449x      public static function peer(string $to): self
      40             {
-+    41   352x          $bracketed = str_starts_with($to, '[');
++    41   449x          $bracketed = str_starts_with($to, '[');
      42
-+    43   352x          if (preg_match('/\A(?:\[([^\[\]]+)\]|([^\[\]:]+)):([0-9]{1,5})\z/', $to, $match) !== 1 || str_contains($match[1] . $match[2], ':') !== $bracketed || (int) $match[3] < 1 || (int) $match[3] > 65_535) {
++    43   449x          if (preg_match('/\A(?:\[([^\[\]]+)\]|([^\[\]:]+)):([0-9]{1,5})\z/', $to, $match) !== 1 || str_contains($match[1] . $match[2], ':') !== $bracketed || (int) $match[3] < 1 || (int) $match[3] > 65_535) {
 +    44    14x              throw new InvalidOption('to', sprintf('takes an address and a port as receiveFrom() reports them (127.0.0.1:53 or [::1]:53), and for a link-local address with the zone added, which receiveFrom() never reports ([fe80::1%%en0]:53), not %s', var_export($to, true)));
      45                 }
      46
-+    47   342x          return self::ip(Kind::Udp, $match[1] . $match[2], (int) $match[3], 'to', false);
++    47   439x          return self::ip(Kind::Udp, $match[1] . $match[2], (int) $match[3], 'to', false);
      48             }
      49
 +    50   501x      public static function unix(string $path): self
@@ -79,33 +79,33 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    56   493x          return new self(Kind::Unix, $path, null);
      57             }
      58
-+    59  1781x      private static function ip(Kind $kind, string $address, int $port, string $option, bool $any): self
++    59  2429x      private static function ip(Kind $kind, string $address, int $port, string $option, bool $any): self
      60             {
-+    61  1781x          $cut = strpos($address, '%');
++    61  2429x          $cut = strpos($address, '%');
      62
-+    63  1781x          if ($cut === false
-+    64  1752x              ? preg_match('/\A' . self::IPV4 . '\z/', $address) !== 1 && !self::ipv6($address)
-+    65  1781x              : !self::ipv6(substr($address, 0, $cut)) || preg_match('/\A[A-Za-z0-9._-]{1,32}\z/', substr($address, $cut + 1)) !== 1) {
++    63  2429x          if ($cut === false
++    64  2394x              ? preg_match('/\A' . self::IPV4 . '\z/', $address) !== 1 && !self::ipv6($address)
++    65  2429x              : !self::ipv6(substr($address, 0, $cut)) || preg_match('/\A[A-Za-z0-9._-]{1,32}\z/', substr($address, $cut + 1)) !== 1) {
 +    66    48x              throw new InvalidOption($option, sprintf('takes an IP address, optionally with a zone on IPv6 (fe80::1%%en0), not %s; resolve a host name to its addresses with psr-components/dns first', var_export($address, true)));
      67                 }
      68
-+    69  1742x          $lowest = $any ? 0 : 1;
++    69  2390x          $lowest = $any ? 0 : 1;
      70
-+    71  1742x          if ($port < $lowest || $port > 65_535) {
++    71  2390x          if ($port < $lowest || $port > 65_535) {
 +    72    11x              throw new InvalidOption('port', sprintf('must be from %d to 65535, not %d', $lowest, $port));
      73                 }
      74
-+    75  1739x          return new self($kind, $address, $port);
++    75  2387x          return new self($kind, $address, $port);
      76             }
      77
-+    78   160x      private static function ipv6(string $address): bool
++    78   177x      private static function ipv6(string $address): bool
      79             {
-+    80   160x          return preg_match('/\A(?:[0-9A-Fa-f:]*:[0-9A-Fa-f:]*|[0-9A-Fa-f:]*:' . self::IPV4 . ')\z/', $address) === 1 && strlen((string) inet_pton($address)) === 16;
++    80   177x          return preg_match('/\A(?:[0-9A-Fa-f:]*:[0-9A-Fa-f:]*|[0-9A-Fa-f:]*:' . self::IPV4 . ')\z/', $address) === 1 && strlen((string) inet_pton($address)) === 16;
      81             }
      82
-+    83  2055x      public function uri(): string
++    83  2694x      public function uri(): string
      84             {
-+    85  2055x          return $this->kind === Kind::Unix ? 'unix://' . $this->address : strtolower($this->kind->name) . '://' . $this->label;
++    85  2694x          return $this->kind === Kind::Unix ? 'unix://' . $this->address : strtolower($this->kind->name) . '://' . $this->label;
      86             }
      87         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Process.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Process.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -35,9 +35,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12             /** @var (Closure(): (int|false))|null */
      13             public static ?Closure $source = null;
      14
-+    15   444x      public static function id(): int
++    15   466x      public static function id(): int
      16             {
-+    17   444x          return (int) (self::$source ?? getmypid(...))();
++    17   466x          return (int) (self::$source ?? getmypid(...))();
      18             }
      19         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 14 of 14.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Reports.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Reports.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -37,14 +37,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14         /** @internal */
      15         final readonly class Reports
      16         {
-+    17   746x      public function __construct(private ?LoggerInterface $logger = null, private ?EventDispatcherInterface $events = null) {}
++    17   768x      public function __construct(private ?LoggerInterface $logger = null, private ?EventDispatcherInterface $events = null) {}
      18
-+    19   422x      public function question(Outcome $outcome): void
++    19   434x      public function question(Outcome $outcome): void
      20             {
-+    21   422x          $source = $outcome->source;
++    21   434x          $source = $outcome->source;
      22
-+    23   422x          if (!$source instanceof Source || (!$this->events instanceof EventDispatcherInterface && !$this->logger instanceof LoggerInterface)) {
-+    24   356x              return;
++    23   434x          if (!$source instanceof Source || (!$this->events instanceof EventDispatcherInterface && !$this->logger instanceof LoggerInterface)) {
++    24   368x              return;
      25                 }
      26
 +    27    69x          $context = ['name' => $outcome->name, 'type' => $outcome->type, 'source' => $source->value, 'server' => $outcome->server, 'seconds' => $outcome->seconds];
@@ -68,9 +68,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      45             }
      46
      47             /** @param array<string, mixed> $context */
-+    48    20x      public function warning(string $message, array $context): void
++    48    44x      public function warning(string $message, array $context): void
      49             {
-+    50    20x          $this->logger?->warning($message, $context);
++    50    44x          $this->logger?->warning($message, $context);
      51             }
      52         }
 ```

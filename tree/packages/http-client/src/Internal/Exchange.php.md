@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 185 of 185.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Exchange.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Exchange.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -91,10 +91,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      65
      66                 try {
 +    67   271x              return $this->exchange($request, $target, $connection, $deadline);
-+    68    80x          } catch (Failure $failure) {
-+    69    28x              $connection->reusable = false;
++    68    79x          } catch (Failure $failure) {
++    69    27x              $connection->reusable = false;
      70
-+    71    28x              throw new NetworkError($request, $failure->failure, $connection->wrote, $failure->getMessage());
++    71    27x              throw new NetworkError($request, $failure->failure, $connection->wrote, $failure->getMessage());
 +    72    53x          } catch (Malformed $malformed) {
 +    73    21x              $connection->reusable = false;
      74
@@ -139,12 +139,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   113   378x              [$status, $fields, $sink] = $session->send(RequestFields::build($request, $decompress, $target), $body, $head, $deadline, $sinkFor);
     114
 +   115   319x              return $this->response($request, new ResponseHead($status, '', $connection->protocol, ...self::headers($fields)), $sink->finish(), $sink->decodes());
-+   116   120x          } catch (Unprocessed $unprocessed) {
++   116   119x          } catch (Unprocessed $unprocessed) {
 +   117    17x              throw new Retryable(new NetworkError($request, NetworkFailure::Closed, false, $unprocessed->getMessage()), true);
-+   118   103x          } catch (Failure $failure) {
-+   119    30x              $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
++   118   102x          } catch (Failure $failure) {
++   119    29x              $error = new NetworkError($request, $failure->failure, $failure->sent ?? $connection->wrote, $failure->getMessage());
     120
-+   121    30x              throw $failure->stale ? new Retryable($error, false) : $error;
++   121    29x              throw $failure->stale ? new Retryable($error, false) : $error;
 +   122    74x          } catch (Oversized $oversized) {
 +   123     1x              throw new RequestError($request, $oversized->getMessage());
 +   124    73x          } catch (Malformed|ProtocolError|Http3ProtocolError $error) {
@@ -261,7 +261,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   235   253x              $data = $connection->read($deadline);
     236
 +   237   249x              if ($data === '') {
-+   238    17x                  throw new Failure(NetworkFailure::Closed, 'the server closed the connection before sending a complete response');
++   238    16x                  throw new Failure(NetworkFailure::Closed, 'the server closed the connection before sending a complete response');
     239                     }
     240
 +   241   248x              $buffer .= $data;

@@ -2,9 +2,9 @@
 
 # `packages/async/src/Internal/Loop.php`
 
-**100.0%** of lines covered: 451 of 451.
+**100.0%** of lines covered: 452 of 452.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Loop.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Internal/Loop.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -14,6 +14,7 @@ None.
 
 | Date | Change | Coverage | Pull request |
 | :--- | ---: | ---: | :--- |
+| 2027-01-02 | no change | 100.0% | [#109 feat\(http-client\): run the PHP QUIC transport on async's UDP socket](https://github.com/psr-components/psr-components/pull/109) |
 | 2026-12-30 | no change | 100.0% | [#107 feat\(dns\): add a non-blocking resolver package](https://github.com/psr-components/psr-components/pull/107) |
 | 2026-12-29 | no change | 100.0% | [#106 feat\(async\): add sockets, TLS, UDP and signals](https://github.com/psr-components/psr-components/pull/106) |
 | 2026-12-28 | no change | 100.0% | [#104 feat\(http-client\): run the client on the async runtime](https://github.com/psr-components/psr-components/pull/104) |
@@ -125,33 +126,33 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      99
     100             public readonly Backend $backend;
     101
-+   102  2075x      public function __construct(
++   102  2256x      public function __construct(
     103                 private readonly ?ClockInterface $clock,
     104                 public readonly ?LoggerInterface $logger,
     105                 public readonly int $stall,
     106                 private ?Driver $driver = null,
     107                 ?Backend $backend = null,
     108             ) {
-+   109  2075x          $this->backend = $backend ?? Drivers::detect();
-+   110  2075x          $this->virtual = $clock instanceof VirtualClock ? $clock : null;
-+   111  2075x          $this->origin = $this->virtual instanceof VirtualClock ? self::microseconds($this->virtual->now()) : 0;
++   109  2256x          $this->backend = $backend ?? Drivers::detect();
++   110  2256x          $this->virtual = $clock instanceof VirtualClock ? $clock : null;
++   111  2256x          $this->origin = $this->virtual instanceof VirtualClock ? self::microseconds($this->virtual->now()) : 0;
     112             }
     113
-+   114  3555x      public static function strand(): ?Strand
++   114  3785x      public static function strand(): ?Strand
     115             {
-+   116  3555x          $strand = self::$current;
++   116  3785x          $strand = self::$current;
     117
-+   118  3555x          if (!$strand instanceof Strand) {
-+   119  1749x              return null;
++   118  3785x          if (!$strand instanceof Strand) {
++   119  1798x              return null;
     120                 }
     121
-+   122  3534x          $fiber = Fiber::getCurrent();
++   122  3767x          $fiber = Fiber::getCurrent();
     123
-+   124  3534x          if ($strand->fiber === $fiber) {
-+   125  3529x              return $strand;
++   124  3767x          if ($strand->fiber === $fiber) {
++   125  3762x              return $strand;
     126                 }
     127
-+   128    18x          return $fiber instanceof Fiber && spl_object_id($fiber) === self::$dying ? $strand : null;
++   128    20x          return $fiber instanceof Fiber && spl_object_id($fiber) === self::$dying ? $strand : null;
     129             }
     130
     131             /**
@@ -159,9 +160,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     133              * @param Closure(): T $call
     134              * @return T
     135              */
-+   136   838x      public static function outside(Closure $call): mixed
++   136   887x      public static function outside(Closure $call): mixed
     137             {
-+   138   838x          return (self::$default ??= new self(null, null, 100_000_000))->run($call);
++   138   887x          return (self::$default ??= new self(null, null, 100_000_000))->run($call);
     139             }
     140
     141             /** @internal */
@@ -175,9 +176,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     149              * @param Closure(): T $main
     150              * @return T
     151              */
-+   152  3559x      public function run(Closure $main): mixed
++   152  3789x      public function run(Closure $main): mixed
     153             {
-+   154  3559x          if ($this->driving) {
++   154  3789x          if ($this->driving) {
 +   155     5x              $nested = new self($this->clock, $this->logger, $this->stall, backend: $this->backend);
 +   156     5x              $nested->announced = true;
 +   157     5x              $nested->nested = true;
@@ -185,94 +186,94 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   159     5x              return $nested->run($main);
     160                 }
     161
-+   162  3559x          $running = self::$current;
-+   163  3559x          $outer = $running instanceof Strand ? $running->loop->outer ?? $running->loop : null;
++   162  3789x          $running = self::$current;
++   163  3789x          $outer = $running instanceof Strand ? $running->loop->outer ?? $running->loop : null;
     164
-+   165  3559x          if (!$this->announced) {
-+   166  2069x              $this->announced = true;
-+   167  2069x              $message = 'The async runtime uses the {backend} backend.';
-+   168  2069x              $context = ['backend' => strtolower($this->backend->name)];
++   165  3789x          if (!$this->announced) {
++   166  2250x              $this->announced = true;
++   167  2250x              $message = 'The async runtime uses the {backend} backend.';
++   168  2250x              $context = ['backend' => strtolower($this->backend->name)];
     169
-+   170  2069x              if ($outer instanceof self && $this->logger instanceof LoggerInterface) {
++   170  2250x              if ($outer instanceof self && $this->logger instanceof LoggerInterface) {
 +   171    10x                  $outer->pending[] = [$this->logger, LogLevel::DEBUG, $message, $context];
     172                     } else {
-+   173  2069x                  $this->log(LogLevel::DEBUG, $message, $context);
++   173  2250x                  $this->log(LogLevel::DEBUG, $message, $context);
     174                     }
     175                 }
     176
-+   177  3559x          if (self::$alive + self::$unstarted >= self::$cap) {
++   177  3789x          if (self::$alive + self::$unstarted >= self::$cap) {
 +   178     2x              self::admit();
     179                 }
     180
-+   181  3559x          $root = new Strand($this, $main);
-+   182  3559x          self::$current = null;
-+   183  3559x          $this->measured = !$running instanceof Strand && !$this->nested;
-+   184  3559x          $this->outer = $outer;
-+   185  3559x          $this->driving = true;
++   181  3789x          $root = new Strand($this, $main);
++   182  3789x          self::$current = null;
++   183  3789x          $this->measured = !$running instanceof Strand && !$this->nested;
++   184  3789x          $this->outer = $outer;
++   185  3789x          $this->driving = true;
     186
     187                 try {
-+   188  3559x              Waiting::within($this, function () use ($root): void {
++   188  3789x              Waiting::within($this, function () use ($root): void {
     189                         try {
-+   190  3559x                      $this->drive($root);
++   190  3789x                      $this->drive($root);
 +   191    18x                  } catch (Throwable $exception) {
 +   192    17x                      $this->discard($root);
     193
 +   194    17x                      throw $exception;
     195                         } finally {
-+   196  3559x                      if (!$root->done) {
++   196  3789x                      if (!$root->done) {
 +   197     1x                          $this->discard($root);
     198                             }
     199                         }
-+   200  3559x              });
++   200  3789x              });
     201                 } finally {
-+   202  3559x              $this->outer = null;
-+   203  3559x              $this->driving = false;
-+   204  3559x              self::$current = $running;
++   202  3789x              $this->outer = null;
++   203  3789x              $this->driving = false;
++   204  3789x              self::$current = $running;
     205
-+   206  3559x              if ($this->pending !== []) {
++   206  3789x              if ($this->pending !== []) {
 +   207     3x                  $this->report();
     208                     }
     209                 }
     210
-+   211  3555x          $deadlock = $this->deadlock;
++   211  3785x          $deadlock = $this->deadlock;
     212
-+   213  3555x          if ($deadlock instanceof Deadlock) {
++   213  3785x          if ($deadlock instanceof Deadlock) {
 +   214    13x              $this->deadlock = null;
     215
 +   216    13x              throw $deadlock;
     217                 }
     218
-+   219  3546x          if ($root->error instanceof Throwable) {
-+   220   318x              throw $root->error;
++   219  3776x          if ($root->error instanceof Throwable) {
++   220   339x              throw $root->error;
     221                 }
     222
     223                 /** @var T $result */
-+   224  3335x          $result = $root->result;
++   224  3563x          $result = $root->result;
     225
-+   226  3335x          return $result;
++   226  3563x          return $result;
     227             }
     228
-+   229  2082x      public function start(Frame $home, Closure $work, bool $eager = false): Strand
++   229  2184x      public function start(Frame $home, Closure $work, bool $eager = false): Strand
     230             {
-+   231  2082x          if (self::$alive + self::$unstarted >= self::$cap) {
++   231  2184x          if (self::$alive + self::$unstarted >= self::$cap) {
 +   232    27x              self::admit();
     233                 }
     234
-+   235  2082x          ++self::$unstarted;
-+   236  2082x          $strand = new Strand($this, $work, $home);
-+   237  2082x          $first = $home->firstChild;
++   235  2184x          ++self::$unstarted;
++   236  2184x          $strand = new Strand($this, $work, $home);
++   237  2184x          $first = $home->firstChild;
     238
-+   239  2082x          if ($first instanceof Strand) {
-+   240  1264x              $strand->nextSibling = $first;
-+   241  1264x              $first->previousSibling = $strand;
++   239  2184x          if ($first instanceof Strand) {
++   240  1296x              $strand->nextSibling = $first;
++   241  1296x              $first->previousSibling = $strand;
     242                 }
     243
-+   244  2082x          $home->firstChild = $strand;
-+   245  2082x          ++$home->children;
-+   246  2082x          $strand->halted = $home->cancelled;
-+   247  2082x          $strand->cancelled = $home->cancelled;
++   244  2184x          $home->firstChild = $strand;
++   245  2184x          ++$home->children;
++   246  2184x          $strand->halted = $home->cancelled;
++   247  2184x          $strand->cancelled = $home->cancelled;
     248
-+   249  2082x          if ($eager) {
++   249  2184x          if ($eager) {
 +   250   129x              $current = self::$current;
 +   251   129x              $fiber = Fiber::getCurrent();
     252
@@ -283,9 +284,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     257                     }
     258                 }
     259
-+   260  1992x          $this->ready[] = $strand;
++   260  2094x          $this->ready[] = $strand;
     261
-+   262  1992x          return $strand;
++   262  2094x          return $strand;
     263             }
     264
 +   265     3x      public function inline(Strand $strand): void
@@ -307,39 +308,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     281                 }
     282             }
     283
-+   284  2911x      public function park(?Queue $queue = null, ?int $nanoseconds = null): mixed
++   284  3093x      public function park(?Queue $queue = null, ?int $nanoseconds = null): mixed
     285             {
-+   286  2911x          $strand = self::$current ?? throw new LogicException('Only a running task can park; call park() from inside Runtime::run().');
++   286  3093x          $strand = self::$current ?? throw new LogicException('Only a running task can park; call park() from inside Runtime::run().');
     287
-+   288  2911x          if ($strand->cancelled) {
++   288  3093x          if ($strand->cancelled) {
 +   289     3x              throw new Cancelled();
     290                 }
     291
-+   292  2911x          if ($strand->deadlines > 0) {
-+   293   780x              $this->arm($strand);
++   292  3093x          if ($strand->deadlines > 0) {
++   293   813x              $this->arm($strand);
     294                 }
     295
-+   296  2911x          if ($nanoseconds !== null) {
-+   297  2513x              $timers = $this->virtual instanceof VirtualClock ? ($this->bounds ??= new Timers()) : ($this->timers ??= new Timers());
-+   298  2513x              $timers->set($strand, self::after(hrtime(true), $nanoseconds));
++   296  3093x          if ($nanoseconds !== null) {
++   297  2680x              $timers = $this->virtual instanceof VirtualClock ? ($this->bounds ??= new Timers()) : ($this->timers ??= new Timers());
++   298  2680x              $timers->set($strand, self::after(hrtime(true), $nanoseconds));
     299                 }
     300
-+   301  2911x          $queue?->push($strand);
-+   302  2911x          $strand->state = Strand::WAITING;
-+   303  2911x          Fiber::suspend();
-+   304  2890x          $strand->state = Strand::RUNNING;
-+   305  2890x          $failure = $strand->failure;
++   301  3093x          $queue?->push($strand);
++   302  3093x          $strand->state = Strand::WAITING;
++   303  3093x          Fiber::suspend();
++   304  3072x          $strand->state = Strand::RUNNING;
++   305  3072x          $failure = $strand->failure;
     306
-+   307  2890x          if ($failure instanceof Throwable) {
-+   308  1119x              $strand->failure = null;
++   307  3072x          if ($failure instanceof Throwable) {
++   308  1160x              $strand->failure = null;
     309
-+   310  1119x              throw $failure;
++   310  1160x              throw $failure;
     311                 }
     312
     313                 try {
-+   314  2814x              return $strand->value;
++   314  2993x              return $strand->value;
     315                 } finally {
-+   316  2814x              $strand->value = null;
++   316  2993x              $strand->value = null;
     317                 }
     318             }
     319
@@ -354,744 +355,750 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   328    69x          return $this->park($queue);
     329             }
     330
-+   331  1422x      public function join(Strand $strand): void
++   331  1454x      public function join(Strand $strand): void
     332             {
-+   333  1422x          if ($strand->deadlines > 0) {
-+   334   112x              $this->arm($strand);
++   333  1454x          if ($strand->deadlines > 0) {
++   334   118x              $this->arm($strand);
     335                 }
     336
-+   337  1422x          $strand->state = Strand::WAITING;
-+   338  1422x          Fiber::suspend();
-+   339  1421x          $strand->state = Strand::RUNNING;
++   337  1454x          $strand->state = Strand::WAITING;
++   338  1454x          Fiber::suspend();
++   339  1453x          $strand->state = Strand::RUNNING;
     340             }
     341
-+   342  3034x      public function wake(Strand $strand, mixed $value = null): void
++   342  3209x      public function wake(Strand $strand, mixed $value = null): void
     343             {
-+   344  3034x          if ($strand->state === Strand::WAITING) {
-+   345  3033x              $strand->value = $value;
-+   346  3033x              $this->schedule($strand);
++   344  3209x          if ($strand->state === Strand::WAITING) {
++   345  3208x              $strand->value = $value;
++   346  3208x              $this->schedule($strand);
     347                 }
     348             }
     349
-+   350   884x      public function fail(Strand $strand, Throwable $error): void
++   350   913x      public function fail(Strand $strand, Throwable $error): void
     351             {
-+   352   884x          if ($strand->state === Strand::WAITING) {
-+   353    82x              $strand->failure = $error;
-+   354    82x              $this->schedule($strand);
++   352   913x          if ($strand->state === Strand::WAITING) {
++   353    93x              $strand->failure = $error;
++   354    93x              $this->schedule($strand);
     355                 }
     356             }
     357
-+   358  1263x      public function interrupt(Strand $strand): void
++   358  1296x      public function interrupt(Strand $strand): void
     359             {
-+   360  1263x          $state = $strand->state;
++   360  1296x          $state = $strand->state;
     361
-+   362  1263x          if ($state === Strand::WAITING) {
-+   363  1057x              $strand->failure = new Cancelled();
-+   364  1057x              $this->schedule($strand);
-+   365   371x          } elseif ($state === Strand::PASSING) {
-+   366    36x              $strand->failure = new Cancelled();
++   362  1296x          if ($state === Strand::WAITING) {
++   363  1087x              $strand->failure = new Cancelled();
++   364  1087x              $this->schedule($strand);
++   365   374x          } elseif ($state === Strand::PASSING) {
++   366    37x              $strand->failure = new Cancelled();
     367                 }
     368             }
     369
-+   370  1090x      public function deadline(Frame $frame, int $nanoseconds): void
++   370  1175x      public function deadline(Frame $frame, int $nanoseconds): void
     371             {
-+   372  1090x          $frame->due = self::after($this->virtual instanceof VirtualClock ? $this->now() : hrtime(true), $nanoseconds);
-+   373  1090x          $frame->pending = true;
-+   374  1090x          ++$frame->owner->deadlines;
++   372  1175x          $frame->due = self::after($this->virtual instanceof VirtualClock ? $this->now() : hrtime(true), $nanoseconds);
++   373  1175x          $frame->pending = true;
++   374  1175x          ++$frame->owner->deadlines;
     375             }
     376
-+   377  1027x      public function clear(Waiter $waiter): void
++   377  1112x      public function clear(Waiter $waiter): void
     378             {
-+   379  1027x          $this->timers?->clear($waiter);
++   379  1112x          $this->timers?->clear($waiter);
     380             }
     381
-+   382   636x      public function tick(): void
++   382   648x      public function tick(): void
     383             {
-+   384   636x          if (--$this->budget > 0) {
-+   385   636x              return;
++   384   648x          if (--$this->budget > 0) {
++   385   648x              return;
     386                 }
     387
 +   388     9x          $this->pass();
     389             }
     390
     391             #[Override]
-+   392   575x      public function sleep(float|int $seconds): void
++   392   606x      public function sleep(float|int $seconds): void
     393             {
-+   394   575x          $nanoseconds = Options::nanoseconds('seconds', $seconds);
-+   395   570x          $strand = self::$current ?? throw new LogicException('Only a running task can sleep on the loop; call it from inside Runtime::run().');
++   394   606x          $nanoseconds = Options::nanoseconds('seconds', $seconds);
++   395   601x          $strand = self::$current ?? throw new LogicException('Only a running task can sleep on the loop; call it from inside Runtime::run().');
     396
-+   397   570x          if ($strand->cancelled) {
-+   398     9x              throw new Cancelled();
++   397   601x          if ($strand->cancelled) {
++   398    10x              throw new Cancelled();
     399                 }
     400
-+   401   569x          $this->virtual?->record($seconds);
++   401   600x          $this->virtual?->record($seconds);
     402
-+   403   569x          if ($nanoseconds === 0) {
++   403   600x          if ($nanoseconds === 0) {
 +   404    53x              $this->pass();
     405
 +   406    52x              return;
     407                 }
     408
-+   409   519x          if ($strand->deadlines > 0) {
++   409   550x          if ($strand->deadlines > 0) {
 +   410    91x              $this->arm($strand);
     411                 }
     412
-+   413   519x          ($this->timers ??= new Timers())->set($strand, self::after($this->now(), $nanoseconds));
-+   414   519x          $this->park();
++   413   550x          ($this->timers ??= new Timers())->set($strand, self::after($this->now(), $nanoseconds));
++   414   550x          $this->park();
     415             }
     416
     417             #[Override]
-+   418   614x      public function pass(): void
++   418   675x      public function pass(): void
     419             {
-+   420   614x          $strand = self::$current ?? throw new LogicException('Only a running task can pass; call it from inside Runtime::run().');
++   420   675x          $strand = self::$current ?? throw new LogicException('Only a running task can pass; call it from inside Runtime::run().');
     421
-+   422   614x          if ($strand->cancelled) {
++   422   675x          if ($strand->cancelled) {
 +   423    19x              throw new Cancelled();
     424                 }
     425
-+   426   600x          if ($strand->deadlines > 0) {
-+   427    87x              $this->arm($strand);
++   426   661x          if ($strand->deadlines > 0) {
++   427   133x              $this->arm($strand);
     428                 }
     429
-+   430   600x          $strand->state = Strand::PASSING;
-+   431   600x          $this->ready[] = $strand;
-+   432   600x          Fiber::suspend();
-+   433   599x          $strand->state = Strand::RUNNING;
-+   434   599x          $failure = $strand->failure;
++   430   661x          $strand->state = Strand::PASSING;
++   431   661x          $this->ready[] = $strand;
++   432   661x          Fiber::suspend();
++   433   660x          $strand->state = Strand::RUNNING;
++   434   660x          $failure = $strand->failure;
     435
-+   436   599x          if ($failure instanceof Throwable) {
-+   437    36x              $strand->failure = null;
++   436   660x          if ($failure instanceof Throwable) {
++   437    37x              $strand->failure = null;
     438
-+   439    36x              throw $failure;
++   439    37x              throw $failure;
     440                 }
     441             }
     442
     443             /** @param resource $stream */
-+   444  2527x      public function ready(mixed $stream, bool $write, ?int $nanoseconds = null, ?Queue $or = null, bool $blocked = false): bool
++   444  2707x      public function ready(mixed $stream, bool $write, ?int $nanoseconds = null, ?Queue $or = null, bool $blocked = false): bool
     445             {
-+   446  2527x          $strand = self::$current ?? throw new LogicException('Only a running task can wait for a stream; call it from inside Runtime::run().');
-+   447  2527x          $driver = $this->driver ?? $this->driver();
-+   448  2527x          $driver->watch($stream, $write, $strand, $blocked);
++   446  2707x          $strand = self::$current ?? throw new LogicException('Only a running task can wait for a stream; call it from inside Runtime::run().');
++   447  2707x          $driver = $this->driver ?? $this->driver();
++   448  2707x          $driver->watch($stream, $write, $strand, $blocked);
     449
-+   450  2520x          if ($strand->cancelled) {
-+   451     6x              $driver->unwatch($stream, $write, $strand);
++   450  2695x          if ($strand->cancelled) {
++   451     7x              $driver->unwatch($stream, $write, $strand);
     452
-+   453     6x              throw new Cancelled();
++   453     7x              throw new Cancelled();
     454                 }
     455
-+   456  2519x          $strand->stream = $stream;
-+   457  2519x          $strand->writing = $write;
++   456  2694x          $strand->stream = $stream;
++   457  2694x          $strand->writing = $write;
     458
-+   459  2519x          return $this->park($or, $nanoseconds) === true;
++   459  2694x          return $this->park($or, $nanoseconds) === true;
     460             }
     461
-+   462  2128x      public function operations(): Operations
++   462  2775x      public function operations(): Operations
     463             {
-+   464  2128x          return $this->driver()->operations();
++   464  2775x          return $this->driver()->operations();
     465             }
     466
     467             /** @param resource $stream */
-+   468     5x      public function callback(mixed $stream, bool $write, Closure $callback): void
++   468   552x      public function readable(mixed $stream): ?bool
     469             {
-+   470     5x          $this->driver()->watch($stream, $write, $callback);
++   470   552x          return ($this->driver ?? $this->driver())->readable($stream);
     471             }
     472
-    473             /**
-    474              * @psalm-param Fiber $fiber
-    475              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
-    476              */
-    477             #[Override]
-+   478     9x      public function owns(Fiber $fiber): bool
-    479             {
-+   480     9x          $strand = self::$current;
-    481
-+   482     9x          return $strand instanceof Strand && $strand->loop === $this && ($strand->fiber === $fiber || spl_object_id($fiber) === self::$dying);
-    483             }
-    484
-+   485  3559x      private function drive(Strand $root): void
-    486             {
-+   487  3559x          ++self::$unstarted;
-+   488  3559x          $timed = $this->logger instanceof LoggerInterface && $this->measured;
-    489
-+   490  3559x          for ($first = true; ; $first = false) {
-+   491  3559x              if ($first) {
-+   492  3559x                  $began = $timed ? hrtime(true) : 0;
-+   493  3559x                  $this->step($root);
-    494
-+   495  3559x                  if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
-+   496    14x                      $this->stalled($root, $elapsed);
-    497                         }
-    498
-+   499  3559x                  if ($this->pending !== []) {
-+   500    12x                      $this->report();
-    501                         }
-    502                     } else {
-+   503  3138x                  $ready = $this->ready;
-+   504  3138x                  $this->ready = [];
-    505
-+   506  3138x                  if (!$timed) {
-+   507  3115x                      foreach ($ready as $strand) {
-+   508  3114x                          $this->step($strand);
-    509
-+   510  3114x                          if ($this->pending !== []) {
-+   511     1x                              $this->report();
-    512                                 }
-    513                             }
-    514                         } else {
-+   515    28x                      foreach ($ready as $strand) {
-+   516    28x                          $began = hrtime(true);
-+   517    28x                          $this->step($strand);
-+   518    28x                          $elapsed = hrtime(true) - $began;
-    519
-+   520    28x                          if ($elapsed > $this->stall) {
-+   521     4x                              $this->stalled($strand, $elapsed);
-    522                                 }
-    523
-+   524    28x                          if ($this->pending !== []) {
-+   525    14x                              $this->report();
-    526                                 }
-    527                             }
-    528                         }
-    529                     }
-    530
-+   531  3559x              if ($root->done) {
-+   532  3555x                  $this->ready = [];
-    533
-+   534  3555x                  if ($this->driver instanceof Driver && $this->driver->watching() > 0) {
-+   535     3x                      $this->driver = null;
-    536                         }
-    537
-+   538  3555x                  break;
-    539                     }
-    540
-+   541  3139x              if (Signalbox::$open > 0) {
-+   542    19x                  Signalbox::dispatch();
-    543                     }
-    544
-+   545  3139x              $due = null;
-+   546  3139x              $now = 0;
-+   547  3139x              $late = [];
-+   548  3139x              $timers = $this->timers;
-    549
-+   550  3139x              if ($timers instanceof Timers && ($due = $timers->due()) !== null) {
-+   551  2850x                  $now = $this->virtual instanceof VirtualClock ? $this->now() : hrtime(true);
-    552
-+   553  2844x                  if ($due <= $now) {
-+   554  1114x                      while (($waiter = $timers->take($now)) instanceof Waiter) {
-+   555  1114x                          if ($waiter instanceof Strand) {
-+   556  1061x                              if ($waiter->stream === null) {
-+   557   571x                                  $this->wake($waiter);
-    558                                     } else {
-+   559   634x                                  $late[] = $waiter;
-    560                                     }
-+   561    62x                          } elseif ($waiter instanceof Frame) {
-+   562    62x                              $waiter->expire();
-    563                                 }
-    564                             }
-    565
-+   566  1114x                      $due = $timers->due();
-    567                         }
-    568                     }
-    569
-+   570  3138x              $bounds = $this->bounds;
+    473             /** @param resource $stream */
++   474     5x      public function callback(mixed $stream, bool $write, Closure $callback): void
+    475             {
++   476     5x          $this->driver()->watch($stream, $write, $callback);
+    477             }
+    478
+    479             /**
+    480              * @psalm-param Fiber $fiber
+    481              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+    482              */
+    483             #[Override]
++   484     9x      public function owns(Fiber $fiber): bool
+    485             {
++   486     9x          $strand = self::$current;
+    487
++   488     9x          return $strand instanceof Strand && $strand->loop === $this && ($strand->fiber === $fiber || spl_object_id($fiber) === self::$dying);
+    489             }
+    490
++   491  3789x      private function drive(Strand $root): void
+    492             {
++   493  3789x          ++self::$unstarted;
++   494  3789x          $timed = $this->logger instanceof LoggerInterface && $this->measured;
+    495
++   496  3789x          for ($first = true; ; $first = false) {
++   497  3789x              if ($first) {
++   498  3789x                  $began = $timed ? hrtime(true) : 0;
++   499  3789x                  $this->step($root);
+    500
++   501  3789x                  if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
++   502    14x                      $this->stalled($root, $elapsed);
+    503                         }
+    504
++   505  3789x                  if ($this->pending !== []) {
++   506    12x                      $this->report();
+    507                         }
+    508                     } else {
++   509  3331x                  $ready = $this->ready;
++   510  3331x                  $this->ready = [];
+    511
++   512  3331x                  if (!$timed) {
++   513  3308x                      foreach ($ready as $strand) {
++   514  3307x                          $this->step($strand);
+    515
++   516  3307x                          if ($this->pending !== []) {
++   517     1x                              $this->report();
+    518                                 }
+    519                             }
+    520                         } else {
++   521    28x                      foreach ($ready as $strand) {
++   522    28x                          $began = hrtime(true);
++   523    28x                          $this->step($strand);
++   524    28x                          $elapsed = hrtime(true) - $began;
+    525
++   526    28x                          if ($elapsed > $this->stall) {
++   527     4x                              $this->stalled($strand, $elapsed);
+    528                                 }
+    529
++   530    28x                          if ($this->pending !== []) {
++   531    14x                              $this->report();
+    532                                 }
+    533                             }
+    534                         }
+    535                     }
+    536
++   537  3789x              if ($root->done) {
++   538  3785x                  $this->ready = [];
+    539
++   540  3785x                  if ($this->driver instanceof Driver && $this->driver->watching() > 0) {
++   541     3x                      $this->driver = null;
+    542                         }
+    543
++   544  3785x                  break;
+    545                     }
+    546
++   547  3332x              if (Signalbox::$open > 0) {
++   548    19x                  Signalbox::dispatch();
+    549                     }
+    550
++   551  3332x              $due = null;
++   552  3332x              $now = 0;
++   553  3332x              $late = [];
++   554  3332x              $timers = $this->timers;
+    555
++   556  3332x              if ($timers instanceof Timers && ($due = $timers->due()) !== null) {
++   557  3034x                  $now = $this->virtual instanceof VirtualClock ? $this->now() : hrtime(true);
+    558
++   559  3028x                  if ($due <= $now) {
++   560  1178x                      while (($waiter = $timers->take($now)) instanceof Waiter) {
++   561  1178x                          if ($waiter instanceof Strand) {
++   562  1125x                              if ($waiter->stream === null) {
++   563   610x                                  $this->wake($waiter);
+    564                                     } else {
++   565   663x                                  $late[] = $waiter;
+    566                                     }
++   567    62x                          } elseif ($waiter instanceof Frame) {
++   568    62x                              $waiter->expire();
+    569                                 }
+    570                             }
     571
-+   572  3138x              if ($bounds instanceof Timers && $bounds->count() > 0) {
-+   573     9x                  $real = hrtime(true);
-    574
-+   575     9x                  while (($waiter = $bounds->take($real)) instanceof Strand) {
-+   576     8x                      if ($waiter->stream === null) {
-+   577     4x                          $this->wake($waiter);
-    578                             } else {
-+   579     4x                          $late[] = $waiter;
-    580                             }
-    581                         }
-    582                     }
-    583
-+   584  3138x              if ($late !== []) {
-+   585   638x                  $this->poll(0);
-    586
-+   587   638x                  foreach ($late as $waiter) {
-+   588   638x                      $this->wake($waiter);
-    589                         }
-    590
-+   591   638x                  continue;
-    592                     }
-    593
-+   594  3136x              $watching = $this->driver instanceof Driver && $this->driver->watching() > 0;
-    595
-+   596  3136x              if ($this->ready !== []) {
-+   597  2228x                  if ($watching) {
-+   598  1217x                      $this->poll(0);
-    599                         }
-    600
-+   601  2228x                  continue;
-    602                     }
-    603
-+   604  2658x              if ($this->virtual instanceof VirtualClock) {
-+   605   117x                  if (!$watching && $this->signals === 0 && $due !== null) {
-+   606    94x                      $microseconds = intdiv($due - $now + 999, 1_000);
-+   607    94x                      $this->virtual->advance(intdiv($microseconds, 1_000_000));
-+   608    94x                      $this->virtual->advance(($microseconds % 1_000_000) / 1_000_000);
++   572  1178x                      $due = $timers->due();
+    573                         }
+    574                     }
+    575
++   576  3331x              $bounds = $this->bounds;
+    577
++   578  3331x              if ($bounds instanceof Timers && $bounds->count() > 0) {
++   579     9x                  $real = hrtime(true);
+    580
++   581     9x                  while (($waiter = $bounds->take($real)) instanceof Strand) {
++   582     8x                      if ($waiter->stream === null) {
++   583     4x                          $this->wake($waiter);
+    584                             } else {
++   585     4x                          $late[] = $waiter;
+    586                             }
+    587                         }
+    588                     }
+    589
++   590  3331x              if ($late !== []) {
++   591   667x                  $this->poll(0);
+    592
++   593   667x                  foreach ($late as $waiter) {
++   594   667x                      $this->wake($waiter);
+    595                         }
+    596
++   597   667x                  continue;
+    598                     }
+    599
++   600  3328x              $watching = $this->driver instanceof Driver && $this->driver->watching() > 0;
+    601
++   602  3328x              if ($this->ready !== []) {
++   603  2341x                  if ($watching) {
++   604  1276x                      $this->poll(0);
+    605                         }
+    606
++   607  2341x                  continue;
+    608                     }
     609
-+   610    94x                      continue;
-    611                         }
-    612
-+   613    30x                  $due = $bounds?->due();
-+   614    30x                  $now = hrtime(true);
-    615                     }
-    616
-+   617  2572x              if ($due !== null) {
-+   618  2505x                  $this->poll(max(0, $due - $now));
-+   619   139x              } elseif ($watching || $this->signals > 0) {
-+   620   123x                  $this->poll(null);
-+   621    18x              } elseif ($this->deadlock instanceof Deadlock) {
-+   622     5x                  throw $this->deadlock;
-    623                     } else {
-+   624    18x                  $this->deadlock = $this->deadlocked($root);
-    625                     }
-    626                 }
-    627             }
-    628
-+   629  2978x      public static function after(int $now, int $nanoseconds): int
-    630             {
-+   631  2978x          return $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST;
-    632             }
-    633
-+   634  1055x      private function arm(Strand $strand): void
-    635             {
-+   636  1055x          $frames = [];
-    637
-+   638  1055x          for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
-+   639  1055x              if ($frame->pending) {
-+   640  1055x                  $frame->pending = false;
-+   641  1055x                  $frames[] = $frame;
-    642                     }
-    643                 }
-    644
-+   645  1055x          $strand->deadlines = 0;
-+   646  1055x          $timers = $this->timers ??= new Timers();
-    647
-+   648  1055x          for ($index = count($frames) - 1; $index >= 0; --$index) {
-+   649  1055x              $timers->set($frames[$index], $frames[$index]->due);
-    650                 }
-    651             }
-    652
-+   653    18x      private function discard(Strand $root): void
-    654             {
-+   655    18x          $this->forget($root);
-+   656    18x          $this->release($root);
-+   657    18x          $this->ready = [];
-+   658    18x          $this->timers = null;
-+   659    18x          $this->bounds = null;
-+   660    18x          $this->driver = null;
-+   661    18x          $this->deadlock = null;
-    662             }
-    663
-+   664    18x      private function deadlocked(Strand $root): Deadlock
-    665             {
-+   666    18x          $waiting = [];
-+   667    18x          $strands = [$root];
-    668
-+   669    18x          while (($strand = array_pop($strands)) instanceof Strand) {
-+   670    18x              if ($strand->fiber instanceof Fiber) {
-+   671    18x                  $waiting[] = self::where($strand->fiber);
-    672                     }
-    673
-+   674    18x              for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
-+   675     7x                  for ($child = $frame->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
-+   676     7x                      $strands[] = $child;
-    677                         }
++   610  2821x              if ($this->virtual instanceof VirtualClock) {
++   611   117x                  if (!$watching && $this->signals === 0 && $due !== null) {
++   612    94x                      $microseconds = intdiv($due - $now + 999, 1_000);
++   613    94x                      $this->virtual->advance(intdiv($microseconds, 1_000_000));
++   614    94x                      $this->virtual->advance(($microseconds % 1_000_000) / 1_000_000);
+    615
++   616    94x                      continue;
+    617                         }
+    618
++   619    30x                  $due = $bounds?->due();
++   620    30x                  $now = hrtime(true);
+    621                     }
+    622
++   623  2735x              if ($due !== null) {
++   624  2664x                  $this->poll(max(0, $due - $now));
++   625   143x              } elseif ($watching || $this->signals > 0) {
++   626   127x                  $this->poll(null);
++   627    18x              } elseif ($this->deadlock instanceof Deadlock) {
++   628     5x                  throw $this->deadlock;
+    629                     } else {
++   630    18x                  $this->deadlock = $this->deadlocked($root);
+    631                     }
+    632                 }
+    633             }
+    634
++   635  3181x      public static function after(int $now, int $nanoseconds): int
+    636             {
++   637  3181x          return $nanoseconds < self::LATEST - $now ? $now + $nanoseconds : self::LATEST;
+    638             }
+    639
++   640  1140x      private function arm(Strand $strand): void
+    641             {
++   642  1140x          $frames = [];
+    643
++   644  1140x          for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
++   645  1140x              if ($frame->pending) {
++   646  1140x                  $frame->pending = false;
++   647  1140x                  $frames[] = $frame;
+    648                     }
+    649                 }
+    650
++   651  1140x          $strand->deadlines = 0;
++   652  1140x          $timers = $this->timers ??= new Timers();
+    653
++   654  1140x          for ($index = count($frames) - 1; $index >= 0; --$index) {
++   655  1140x              $timers->set($frames[$index], $frames[$index]->due);
+    656                 }
+    657             }
+    658
++   659    18x      private function discard(Strand $root): void
+    660             {
++   661    18x          $this->forget($root);
++   662    18x          $this->release($root);
++   663    18x          $this->ready = [];
++   664    18x          $this->timers = null;
++   665    18x          $this->bounds = null;
++   666    18x          $this->driver = null;
++   667    18x          $this->deadlock = null;
+    668             }
+    669
++   670    18x      private function deadlocked(Strand $root): Deadlock
+    671             {
++   672    18x          $waiting = [];
++   673    18x          $strands = [$root];
+    674
++   675    18x          while (($strand = array_pop($strands)) instanceof Strand) {
++   676    18x              if ($strand->fiber instanceof Fiber) {
++   677    18x                  $waiting[] = self::where($strand->fiber);
     678                     }
-    679                 }
-    680
-+   681    18x          $root->cancel();
-    682
-+   683    18x          return new Deadlock($waiting);
-    684             }
-    685
-    686             /**
-    687              * @psalm-param Fiber $fiber
-    688              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
-    689              */
-+   690    18x      private static function where(Fiber $fiber): string
-    691             {
-+   692    18x          $source = dirname(__DIR__) . DIRECTORY_SEPARATOR;
-+   693    18x          $innermost = null;
-    694
-+   695    18x          foreach (new ReflectionFiber($fiber)->getTrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $call) {
-+   696    18x              if (!is_array($call) || !isset($call['file'], $call['line']) || !is_string($call['file']) || !is_int($call['line'])) {
-+   697     5x                  continue;
-    698                     }
-    699
-+   700    18x              $where = $call['file'] . ':' . $call['line'];
-    701
-+   702    18x              if (!str_starts_with($where, $source)) {
-+   703    16x                  return $where;
+    679
++   680    18x              for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
++   681     7x                  for ($child = $frame->firstChild; $child instanceof Strand; $child = $child->nextSibling) {
++   682     7x                      $strands[] = $child;
+    683                         }
+    684                     }
+    685                 }
+    686
++   687    18x          $root->cancel();
+    688
++   689    18x          return new Deadlock($waiting);
+    690             }
+    691
+    692             /**
+    693              * @psalm-param Fiber $fiber
+    694              * @phpstan-param Fiber<mixed, mixed, mixed, mixed> $fiber
+    695              */
++   696    18x      private static function where(Fiber $fiber): string
+    697             {
++   698    18x          $source = dirname(__DIR__) . DIRECTORY_SEPARATOR;
++   699    18x          $innermost = null;
+    700
++   701    18x          foreach (new ReflectionFiber($fiber)->getTrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $call) {
++   702    18x              if (!is_array($call) || !isset($call['file'], $call['line']) || !is_string($call['file']) || !is_int($call['line'])) {
++   703     5x                  continue;
     704                     }
     705
-+   706    18x              $innermost ??= $where;
-    707                 }
-    708
-+   709     5x          return $innermost ?? 'an unknown place';
-    710             }
++   706    18x              $where = $call['file'] . ':' . $call['line'];
+    707
++   708    18x              if (!str_starts_with($where, $source)) {
++   709    16x                  return $where;
+    710                     }
     711
-+   712    58x      private function release(Strand $from): void
-    713             {
-+   714    58x          $strands = [$from];
-+   715    58x          $fibers = [];
-    716
-+   717    58x          while (($strand = array_pop($strands)) instanceof Strand) {
-+   718    58x              $strand->halted = true;
-+   719    58x              $strand->cancelled = true;
-    720
-+   721    58x              if ($strand->fiber instanceof Fiber) {
-+   722    58x                  $fibers[spl_object_id($strand->fiber)] = $strand;
-    723                     }
-    724
-+   725    58x              for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
-+   726    42x                  $frame->closed = true;
-+   727    42x                  $frame->cancelled = true;
-    728
-+   729    42x                  if ($frame->slot >= 0) {
-+   730     1x                      $this->timers?->clear($frame);
-    731                         }
-    732
-+   733    42x                  $child = $frame->firstChild;
-+   734    42x                  $frame->firstChild = null;
-    735
-+   736    42x                  while ($child instanceof Strand) {
-+   737    39x                      $next = $child->nextSibling;
-+   738    39x                      $this->forget($child);
-+   739    39x                      $strands[] = $child;
-+   740    39x                      $child = $next;
-    741                         }
-    742                     }
-    743                 }
-    744
-+   745    58x          $running = self::$current;
-+   746    58x          $dying = self::$dying;
-    747
-    748                 try {
-+   749    58x              foreach (array_reverse($fibers, true) as $id => $strand) {
-+   750    58x                  self::$current = $strand;
-+   751    58x                  self::$dying = $id;
-+   752    58x                  $strand->fiber = null;
-    753                     }
-    754                 } finally {
-+   755    58x              self::$current = $running;
-+   756    58x              self::$dying = $dying;
-    757                 }
-    758             }
-    759
-+   760    44x      private function forget(Strand $strand): void
-    761             {
-+   762    44x          if ($strand->state === Strand::READY && !$strand->done && !$strand->fiber instanceof Fiber) {
-+   763     5x              --self::$unstarted;
-    764                 }
++   712    18x              $innermost ??= $where;
+    713                 }
+    714
++   715     5x          return $innermost ?? 'an unknown place';
+    716             }
+    717
++   718    58x      private function release(Strand $from): void
+    719             {
++   720    58x          $strands = [$from];
++   721    58x          $fibers = [];
+    722
++   723    58x          while (($strand = array_pop($strands)) instanceof Strand) {
++   724    58x              $strand->halted = true;
++   725    58x              $strand->cancelled = true;
+    726
++   727    58x              if ($strand->fiber instanceof Fiber) {
++   728    58x                  $fibers[spl_object_id($strand->fiber)] = $strand;
+    729                     }
+    730
++   731    58x              for ($frame = $strand->frame; $frame instanceof Frame; $frame = $frame->outer) {
++   732    42x                  $frame->closed = true;
++   733    42x                  $frame->cancelled = true;
+    734
++   735    42x                  if ($frame->slot >= 0) {
++   736     1x                      $this->timers?->clear($frame);
+    737                         }
+    738
++   739    42x                  $child = $frame->firstChild;
++   740    42x                  $frame->firstChild = null;
+    741
++   742    42x                  while ($child instanceof Strand) {
++   743    39x                      $next = $child->nextSibling;
++   744    39x                      $this->forget($child);
++   745    39x                      $strands[] = $child;
++   746    39x                      $child = $next;
+    747                         }
+    748                     }
+    749                 }
+    750
++   751    58x          $running = self::$current;
++   752    58x          $dying = self::$dying;
+    753
+    754                 try {
++   755    58x              foreach (array_reverse($fibers, true) as $id => $strand) {
++   756    58x                  self::$current = $strand;
++   757    58x                  self::$dying = $id;
++   758    58x                  $strand->fiber = null;
+    759                     }
+    760                 } finally {
++   761    58x              self::$current = $running;
++   762    58x              self::$dying = $dying;
+    763                 }
+    764             }
     765
-+   766    44x          $this->detach($strand);
-+   767    44x          $strand->previousSibling = null;
-+   768    44x          $strand->nextSibling = null;
-+   769    44x          $strand->failure = null;
-+   770    44x          $strand->error ??= new Cancelled();
-+   771    44x          $strand->finish();
-    772             }
-    773
-+   774    44x      private function detach(Strand $strand): void
-    775             {
-+   776    44x          $strand->queue?->remove($strand);
-    777
-+   778    44x          if ($strand->slot >= 0) {
-+   779    36x              if ($this->bounds instanceof Timers) {
-+   780     1x                  $this->disarm($strand);
-    781                     } else {
-+   782    35x                  $this->timers?->clear($strand);
-    783                     }
-    784                 }
-    785
-+   786    44x          $stream = $strand->stream;
-    787
-+   788    44x          if ($stream !== null) {
-+   789    10x              $strand->stream = null;
-+   790    10x              $this->driver?->unwatch($stream, $strand->writing, $strand);
-    791                 }
-    792
-+   793    44x          $strand->state = Strand::RUNNING;
-    794             }
-    795
-+   796  3559x      private function step(Strand $strand): void
-    797             {
-+   798  3559x          if ($strand->done) {
-+   799     3x              return;
-    800                 }
++   766    44x      private function forget(Strand $strand): void
+    767             {
++   768    44x          if ($strand->state === Strand::READY && !$strand->done && !$strand->fiber instanceof Fiber) {
++   769     5x              --self::$unstarted;
+    770                 }
+    771
++   772    44x          $this->detach($strand);
++   773    44x          $strand->previousSibling = null;
++   774    44x          $strand->nextSibling = null;
++   775    44x          $strand->failure = null;
++   776    44x          $strand->error ??= new Cancelled();
++   777    44x          $strand->finish();
+    778             }
+    779
++   780    44x      private function detach(Strand $strand): void
+    781             {
++   782    44x          $strand->queue?->remove($strand);
+    783
++   784    44x          if ($strand->slot >= 0) {
++   785    36x              if ($this->bounds instanceof Timers) {
++   786     1x                  $this->disarm($strand);
+    787                     } else {
++   788    35x                  $this->timers?->clear($strand);
+    789                     }
+    790                 }
+    791
++   792    44x          $stream = $strand->stream;
+    793
++   794    44x          if ($stream !== null) {
++   795    10x              $strand->stream = null;
++   796    10x              $this->driver?->unwatch($stream, $strand->writing, $strand);
+    797                 }
+    798
++   799    44x          $strand->state = Strand::RUNNING;
+    800             }
     801
-+   802  3559x          $previous = self::$current;
-+   803  3559x          self::$current = $strand;
-+   804  3559x          $this->budget = self::BUDGET;
-    805
-    806                 try {
-+   807  3559x              $fiber = $strand->fiber;
-    808
-+   809  3559x              if ($fiber instanceof Fiber) {
-+   810  3137x                  $fiber->resume();
-    811                     } else {
-+   812  3559x                  --self::$unstarted;
-    813
-+   814  3559x                  if (self::$spare !== []) {
-+   815  3532x                      $fiber = array_pop(self::$spare);
-+   816  3532x                      $strand->fiber = $fiber;
-+   817  3532x                      $fiber->resume($strand);
-    818                         } else {
-+   819    77x                      $this->launch($strand);
-    820                         }
-    821                     }
-    822                 } finally {
-+   823  3559x              self::$current = $previous;
-    824                 }
-    825
-+   826  3559x          if ($strand->done) {
-+   827  3543x              if (self::$idle) {
-+   828  3543x                  self::$idle = false;
-+   829  3543x                  $fiber = $strand->fiber;
-+   830  3543x                  $strand->fiber = null;
++   802  3789x      private function step(Strand $strand): void
+    803             {
++   804  3789x          if ($strand->done) {
++   805     3x              return;
+    806                 }
+    807
++   808  3789x          $previous = self::$current;
++   809  3789x          self::$current = $strand;
++   810  3789x          $this->budget = self::BUDGET;
+    811
+    812                 try {
++   813  3789x              $fiber = $strand->fiber;
+    814
++   815  3789x              if ($fiber instanceof Fiber) {
++   816  3330x                  $fiber->resume();
+    817                     } else {
++   818  3789x                  --self::$unstarted;
+    819
++   820  3789x                  if (self::$spare !== []) {
++   821  3762x                      $fiber = array_pop(self::$spare);
++   822  3762x                      $strand->fiber = $fiber;
++   823  3762x                      $fiber->resume($strand);
+    824                         } else {
++   825    77x                      $this->launch($strand);
+    826                         }
+    827                     }
+    828                 } finally {
++   829  3789x              self::$current = $previous;
+    830                 }
     831
-+   832  3543x                  if ($fiber instanceof Fiber && count(self::$spare) < self::SPARE) {
-+   833  3543x                      self::$spare[] = $fiber;
-    834                         }
-+   835     6x              } elseif ($strand->fiber instanceof Fiber) {
-+   836     4x                  unset($fiber);
-+   837     4x                  $this->detach($strand);
-+   838     4x                  $this->release($strand);
-    839                     }
-+   840  3144x          } elseif ($strand->state === Strand::RUNNING) {
-+   841    42x              unset($fiber);
-+   842    42x              $work = new ReflectionFunction($strand->work);
-+   843    42x              $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
-+   844    42x              $this->release($strand);
-+   845    42x              $strand->end();
-    846                 }
-    847             }
-    848
-+   849   126x      private function lead(Strand $strand): void
-    850             {
-+   851   126x          $budget = $this->budget;
-+   852   126x          $timed = $this->measured && $this->logger instanceof LoggerInterface;
-+   853   126x          $began = $timed ? hrtime(true) : 0;
++   832  3789x          if ($strand->done) {
++   833  3774x              if (self::$idle) {
++   834  3774x                  self::$idle = false;
++   835  3774x                  $fiber = $strand->fiber;
++   836  3774x                  $strand->fiber = null;
+    837
++   838  3774x                  if ($fiber instanceof Fiber && count(self::$spare) < self::SPARE) {
++   839  3774x                      self::$spare[] = $fiber;
+    840                         }
++   841     6x              } elseif ($strand->fiber instanceof Fiber) {
++   842     4x                  unset($fiber);
++   843     4x                  $this->detach($strand);
++   844     4x                  $this->release($strand);
+    845                     }
++   846  3337x          } elseif ($strand->state === Strand::RUNNING) {
++   847    42x              unset($fiber);
++   848    42x              $work = new ReflectionFunction($strand->work);
++   849    42x              $strand->error = new ForeignSuspension((string) $work->getFileName(), (int) $work->getStartLine());
++   850    42x              $this->release($strand);
++   851    42x              $strand->end();
+    852                 }
+    853             }
     854
-    855                 try {
-+   856   126x              $this->step($strand);
-    857                 } finally {
-+   858   126x              $this->budget = $budget;
-    859                 }
++   855   126x      private function lead(Strand $strand): void
+    856             {
++   857   126x          $budget = $this->budget;
++   858   126x          $timed = $this->measured && $this->logger instanceof LoggerInterface;
++   859   126x          $began = $timed ? hrtime(true) : 0;
     860
-+   861   126x          if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
-+   862     2x              $this->pending[] = [$this->logger, LogLevel::WARNING, self::STALLED, self::stall($strand, $elapsed)];
-    863                 }
-    864             }
-    865
-+   866    18x      private function stalled(Strand $strand, int $elapsed): void
-    867             {
-+   868    18x          $this->log(LogLevel::WARNING, self::STALLED, self::stall($strand, $elapsed));
-    869             }
-    870
-    871             /** @return array{seconds: float, file: string, line: int} */
-+   872    18x      private static function stall(Strand $strand, int $elapsed): array
+    861                 try {
++   862   126x              $this->step($strand);
+    863                 } finally {
++   864   126x              $this->budget = $budget;
+    865                 }
+    866
++   867   126x          if ($timed && ($elapsed = hrtime(true) - $began) > $this->stall) {
++   868     2x              $this->pending[] = [$this->logger, LogLevel::WARNING, self::STALLED, self::stall($strand, $elapsed)];
+    869                 }
+    870             }
+    871
++   872    18x      private function stalled(Strand $strand, int $elapsed): void
     873             {
-+   874    18x          $work = new ReflectionFunction($strand->work);
-    875
-+   876    18x          return [
-+   877    18x              'seconds' => (float) $elapsed / 1e9,
-+   878    18x              'file' => (string) $work->getFileName(),
-+   879    18x              'line' => (int) $work->getStartLine(),
-+   880    18x          ];
-    881             }
-    882
-+   883    30x      private function report(): void
-    884             {
-+   885    30x          $pending = $this->pending;
-+   886    30x          $this->pending = [];
-    887
-+   888    30x          foreach ($pending as [$logger, $level, $message, $context]) {
-    889                     try {
-+   890    30x                  $logger->log($level, $message, $context);
-+   891     5x              } catch (Throwable) {
-    892                     }
-    893                 }
-    894             }
-    895
-    896             /** @param array<string, mixed> $context */
-+   897  2070x      private function log(string $level, string $message, array $context): void
-    898             {
-    899                 try {
-+   900  2070x              $this->logger?->log($level, $message, $context);
-+   901     4x          } catch (Throwable) {
-    902                 }
-    903             }
-    904
-+   905    27x      private static function admit(): void
-    906             {
-+   907    27x          self::$cap = self::$capacity ??= self::capacity();
-+   908    27x          $fibers = self::$alive - count(self::$spare) + self::$unstarted;
-    909
-+   910    27x          if ($fibers >= self::$cap) {
-+   911    14x              throw new FiberLimit($fibers);
-    912                 }
-    913             }
-    914
-+   915    77x      private function launch(Strand $strand): void
-    916             {
-+   917    77x          $fiber = new Fiber(self::$worker ??= self::worker());
-+   918    77x          $strand->fiber = $fiber;
-+   919    77x          ++self::$alive;
++   874    18x          $this->log(LogLevel::WARNING, self::STALLED, self::stall($strand, $elapsed));
+    875             }
+    876
+    877             /** @return array{seconds: float, file: string, line: int} */
++   878    18x      private static function stall(Strand $strand, int $elapsed): array
+    879             {
++   880    18x          $work = new ReflectionFunction($strand->work);
+    881
++   882    18x          return [
++   883    18x              'seconds' => (float) $elapsed / 1e9,
++   884    18x              'file' => (string) $work->getFileName(),
++   885    18x              'line' => (int) $work->getStartLine(),
++   886    18x          ];
+    887             }
+    888
++   889    30x      private function report(): void
+    890             {
++   891    30x          $pending = $this->pending;
++   892    30x          $this->pending = [];
+    893
++   894    30x          foreach ($pending as [$logger, $level, $message, $context]) {
+    895                     try {
++   896    30x                  $logger->log($level, $message, $context);
++   897     5x              } catch (Throwable) {
+    898                     }
+    899                 }
+    900             }
+    901
+    902             /** @param array<string, mixed> $context */
++   903  2251x      private function log(string $level, string $message, array $context): void
+    904             {
+    905                 try {
++   906  2251x              $this->logger?->log($level, $message, $context);
++   907     4x          } catch (Throwable) {
+    908                 }
+    909             }
+    910
++   911    27x      private static function admit(): void
+    912             {
++   913    27x          self::$cap = self::$capacity ??= self::capacity();
++   914    27x          $fibers = self::$alive - count(self::$spare) + self::$unstarted;
+    915
++   916    27x          if ($fibers >= self::$cap) {
++   917    14x              throw new FiberLimit($fibers);
+    918                 }
+    919             }
     920
-    921                 try {
-+   922    77x              $fiber->start($strand);
-+   923     2x          } catch (Exception $exception) {
-+   924     2x              --self::$alive;
-+   925     2x              $strand->fiber = null;
-+   926     2x              $strand->error = str_starts_with($exception->getMessage(), 'Fiber stack allocate failed') ? new FiberLimit(self::$alive + self::$unstarted) : $exception;
-+   927     2x              $strand->end();
-    928                 }
-    929             }
-    930
-+   931    27x      private static function capacity(): int
-    932             {
-+   933    27x          $raw = @file_get_contents(self::$mappings);
-+   934    27x          $raw = is_string($raw) ? trim($raw) : '';
-    935
-+   936    27x          if (preg_match('/^[0-9]{1,15}$/', $raw) !== 1 || (int) $raw < 1) {
-+   937     6x              return PHP_INT_MAX;
-    938                 }
-    939
-+   940    21x          return intdiv((int) $raw * 7, 16);
-    941             }
-    942
-    943             /** @internal */
-+   944    34x      public static function probe(string $mappings = self::MAPPINGS, int $threshold = self::PROBE): void
-    945             {
-+   946    34x          self::$mappings = $mappings;
-+   947    34x          self::$capacity = null;
-+   948    34x          self::$cap = $threshold;
-    949             }
-    950
-+   951  3559x      private static function worker(): Closure
-    952             {
-+   953     1x          return static function (Strand $strand): void {
-    954                     try {
-    955                         for (;;) {
-+   956  3559x                      $strand->run();
-+   957  3544x                      unset($strand);
-+   958  3544x                      self::$idle = true;
-    959
-    960                             try {
-    961                                 /** @var Strand $strand */
-+   962  3557x                          $strand = Fiber::suspend();
-+   963    57x                      } catch (FiberError) {
-+   964    10x                          self::$idle = false;
++   921    77x      private function launch(Strand $strand): void
+    922             {
++   923    77x          $fiber = new Fiber(self::$worker ??= self::worker());
++   924    77x          $strand->fiber = $fiber;
++   925    77x          ++self::$alive;
+    926
+    927                 try {
++   928    77x              $fiber->start($strand);
++   929     2x          } catch (Exception $exception) {
++   930     2x              --self::$alive;
++   931     2x              $strand->fiber = null;
++   932     2x              $strand->error = str_starts_with($exception->getMessage(), 'Fiber stack allocate failed') ? new FiberLimit(self::$alive + self::$unstarted) : $exception;
++   933     2x              $strand->end();
+    934                 }
+    935             }
+    936
++   937    27x      private static function capacity(): int
+    938             {
++   939    27x          $raw = @file_get_contents(self::$mappings);
++   940    27x          $raw = is_string($raw) ? trim($raw) : '';
+    941
++   942    27x          if (preg_match('/^[0-9]{1,15}$/', $raw) !== 1 || (int) $raw < 1) {
++   943     6x              return PHP_INT_MAX;
+    944                 }
+    945
++   946    21x          return intdiv((int) $raw * 7, 16);
+    947             }
+    948
+    949             /** @internal */
++   950    34x      public static function probe(string $mappings = self::MAPPINGS, int $threshold = self::PROBE): void
+    951             {
++   952    34x          self::$mappings = $mappings;
++   953    34x          self::$capacity = null;
++   954    34x          self::$cap = $threshold;
+    955             }
+    956
++   957  3789x      private static function worker(): Closure
+    958             {
++   959     1x          return static function (Strand $strand): void {
+    960                     try {
+    961                         for (;;) {
++   962  3789x                      $strand->run();
++   963  3775x                      unset($strand);
++   964  3775x                      self::$idle = true;
     965
-+   966  3559x                          return;
-    967                             }
-    968                         }
-    969                     } finally {
-+   970    96x                  --self::$alive;
-    971                     }
-+   972     1x          };
-    973             }
-    974
-+   975  3072x      private function schedule(Strand $strand): void
-    976             {
-+   977  3072x          $strand->queue?->remove($strand);
-    978
-+   979  3072x          if ($strand->slot >= 0) {
-+   980  2537x              if ($this->bounds instanceof Timers) {
-+   981     3x                  $this->disarm($strand);
-    982                     } else {
-+   983  2534x                  $this->timers?->clear($strand);
-    984                     }
-    985                 }
-    986
-+   987  3072x          $stream = $strand->stream;
-    988
-+   989  3072x          if ($stream !== null) {
-+   990  1175x              $strand->stream = null;
-+   991  1175x              $this->driver?->unwatch($stream, $strand->writing, $strand);
-    992                 }
-    993
-+   994  3072x          $strand->state = Strand::READY;
-+   995  3072x          $this->ready[] = $strand;
-    996             }
-    997
-+   998     4x      private function disarm(Strand $strand): void
-    999             {
-+  1000     4x          $bounds = $this->bounds;
-   1001
-+  1002     4x          if ($bounds instanceof Timers && $bounds->holds($strand)) {
-+  1003     3x              $bounds->clear($strand);
-   1004                 } else {
-+  1005     2x              $this->timers?->clear($strand);
-   1006                 }
-   1007             }
-   1008
-+  1009  2638x      private function poll(?int $timeout): void
-   1010             {
-+  1011  2638x          if (Signalbox::$open > 0) {
-+  1012    13x              $waiters = $this->interruptible($timeout);
-   1013                 } else {
-+  1014  2627x              $waiters = $this->driver()->wait($timeout);
-   1015                 }
-   1016
-+  1017  2638x          foreach ($waiters as $waiter) {
-+  1018  2449x              if ($waiter instanceof Strand) {
-+  1019  2445x                  $waiter->stream = null;
-   1020
-+  1021  2445x                  if ($waiter->state !== Strand::WAITING) {
-+  1022     2x                      continue;
-   1023                         }
-   1024
-+  1025  2443x                  if (!$waiter->queue instanceof Queue && $waiter->slot < 0) {
-+  1026  1269x                      $waiter->value = true;
-+  1027  1269x                      $waiter->state = Strand::READY;
-+  1028  1269x                      $this->ready[] = $waiter;
-   1029                         } else {
-+  1030  2315x                      $this->wake($waiter, true);
-   1031                         }
-+  1032     7x              } elseif ($waiter instanceof Closure) {
-+  1033     7x                  $waiter();
-   1034                     }
-   1035                 }
-   1036             }
-   1037
-   1038             /** @return list<object> */
-+  1039    13x      private function interruptible(?int $timeout): array
-   1040             {
-+  1041    13x          Warnings::start();
-   1042
-   1043                 try {
-+  1044    13x              return $this->driver()->wait($timeout === null || $timeout > Signalbox::PATIENCE ? Signalbox::PATIENCE : $timeout);
-   1045                 } finally {
-+  1046    13x              Warnings::stop();
-   1047                 }
-   1048             }
-   1049
-+  1050  2881x      private function driver(): Driver
-   1051             {
-+  1052  2881x          return $this->driver ??= Drivers::make($this->backend);
-   1053             }
-   1054
-+  1055   588x      public function now(): int
-   1056             {
-+  1057   588x          if (!$this->virtual instanceof VirtualClock) {
-+  1058   457x              return hrtime(true);
-   1059                 }
+    966                             try {
+    967                                 /** @var Strand $strand */
++   968  3787x                          $strand = Fiber::suspend();
++   969    57x                      } catch (FiberError) {
++   970    10x                          self::$idle = false;
+    971
++   972  3789x                          return;
+    973                             }
+    974                         }
+    975                     } finally {
++   976    96x                  --self::$alive;
+    977                     }
++   978     1x          };
+    979             }
+    980
++   981  3250x      private function schedule(Strand $strand): void
+    982             {
++   983  3250x          $strand->queue?->remove($strand);
+    984
++   985  3250x          if ($strand->slot >= 0) {
++   986  2686x              if ($this->bounds instanceof Timers) {
++   987     3x                  $this->disarm($strand);
+    988                     } else {
++   989  2683x                  $this->timers?->clear($strand);
+    990                     }
+    991                 }
+    992
++   993  3250x          $stream = $strand->stream;
+    994
++   995  3250x          if ($stream !== null) {
++   996  1257x              $strand->stream = null;
++   997  1257x              $this->driver?->unwatch($stream, $strand->writing, $strand);
+    998                 }
+    999
++  1000  3250x          $strand->state = Strand::READY;
++  1001  3250x          $this->ready[] = $strand;
+   1002             }
+   1003
++  1004     4x      private function disarm(Strand $strand): void
+   1005             {
++  1006     4x          $bounds = $this->bounds;
+   1007
++  1008     4x          if ($bounds instanceof Timers && $bounds->holds($strand)) {
++  1009     3x              $bounds->clear($strand);
+   1010                 } else {
++  1011     2x              $this->timers?->clear($strand);
+   1012                 }
+   1013             }
+   1014
++  1015  2804x      private function poll(?int $timeout): void
+   1016             {
++  1017  2804x          if (Signalbox::$open > 0) {
++  1018    13x              $waiters = $this->interruptible($timeout);
+   1019                 } else {
++  1020  2793x              $waiters = $this->driver()->wait($timeout);
+   1021                 }
+   1022
++  1023  2804x          foreach ($waiters as $waiter) {
++  1024  2589x              if ($waiter instanceof Strand) {
++  1025  2585x                  $waiter->stream = null;
+   1026
++  1027  2585x                  if ($waiter->state !== Strand::WAITING) {
++  1028     2x                      continue;
+   1029                         }
+   1030
++  1031  2583x                  if (!$waiter->queue instanceof Queue && $waiter->slot < 0) {
++  1032  1291x                      $waiter->value = true;
++  1033  1291x                      $waiter->state = Strand::READY;
++  1034  1291x                      $this->ready[] = $waiter;
+   1035                         } else {
++  1036  2443x                      $this->wake($waiter, true);
+   1037                         }
++  1038     7x              } elseif ($waiter instanceof Closure) {
++  1039     7x                  $waiter();
+   1040                     }
+   1041                 }
+   1042             }
+   1043
+   1044             /** @return list<object> */
++  1045    13x      private function interruptible(?int $timeout): array
+   1046             {
++  1047    13x          Warnings::start();
+   1048
+   1049                 try {
++  1050    13x              return $this->driver()->wait($timeout === null || $timeout > Signalbox::PATIENCE ? Signalbox::PATIENCE : $timeout);
+   1051                 } finally {
++  1052    13x              Warnings::stop();
+   1053                 }
+   1054             }
+   1055
++  1056  3123x      private function driver(): Driver
+   1057             {
++  1058  3123x          return $this->driver ??= Drivers::make($this->backend);
+   1059             }
    1060
-+  1061   132x          return (self::microseconds($this->virtual->now()) - $this->origin) * 1_000;
-   1062             }
-   1063
-+  1064   165x      private static function microseconds(DateTimeInterface $time): int
-   1065             {
-+  1066   165x          return $time->getTimestamp() * 1_000_000 + (int) $time->format('u');
-   1067             }
-   1068         }
++  1061   619x      public function now(): int
+   1062             {
++  1063   619x          if (!$this->virtual instanceof VirtualClock) {
++  1064   488x              return hrtime(true);
+   1065                 }
+   1066
++  1067   132x          return (self::microseconds($this->virtual->now()) - $this->origin) * 1_000;
+   1068             }
+   1069
++  1070   165x      private static function microseconds(DateTimeInterface $time): int
+   1071             {
++  1072   165x          return $time->getTimestamp() * 1_000_000 + (int) $time->format('u');
+   1073             }
+   1074         }
 ```
 
 <sub>Generated by [Coverlint](https://github.com/evansims/coverlint).</sub>

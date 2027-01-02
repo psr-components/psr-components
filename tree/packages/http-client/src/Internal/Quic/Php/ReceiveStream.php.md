@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 49 of 49.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Quic/Php/ReceiveStream.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -59,57 +59,57 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32
      33             private int $contiguous = 0;
      34
-+    35   492x      public function __construct(public readonly int $id, private readonly int $window)
++    35   499x      public function __construct(public readonly int $id, private readonly int $window)
      36             {
-+    37   492x          $this->credit = new FlowCredit($window);
-+    38   492x          $this->reassembly = new Reassembly($window, TransportError::FlowControlError);
++    37   499x          $this->credit = new FlowCredit($window);
++    38   499x          $this->reassembly = new Reassembly($window, TransportError::FlowControlError);
      39             }
      40
-+    41   446x      public function data(Stream $frame): int
++    41   453x      public function data(Stream $frame): int
      42             {
-+    43   446x          $end = $frame->offset + \strlen($frame->data);
-+    44   446x          $grown = $this->account($end, $frame->fin);
-+    45   444x          $this->reassembly?->add($frame->offset, $frame->data);
++    43   453x          $end = $frame->offset + \strlen($frame->data);
++    44   453x          $grown = $this->account($end, $frame->fin);
++    45   451x          $this->reassembly?->add($frame->offset, $frame->data);
      46
-+    47   444x          if ($frame->offset <= $this->contiguous && $end > $this->contiguous) {
-+    48   435x              $this->contiguous = $end;
++    47   451x          if ($frame->offset <= $this->contiguous && $end > $this->contiguous) {
++    48   442x              $this->contiguous = $end;
      49                 }
      50
-+    51   444x          return $grown;
++    51   451x          return $grown;
      52             }
      53
-+    54    81x      public function reset(ResetStream $frame): int
++    54    82x      public function reset(ResetStream $frame): int
      55             {
-+    56    81x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
-+    57    81x          $grown = $this->account($frame->finalSize, true);
++    56    82x          $whole = $this->finished() || ($this->reassembly instanceof Reassembly && $this->reassembly->readOffset() + $this->reassembly->buffered() === $this->finalSize);
++    57    82x          $grown = $this->account($frame->finalSize, true);
      58
-+    59    77x          if (!$whole) {
-+    60    72x              $this->resetCode = $frame->errorCode;
-+    61    72x              $this->reassembly = null;
++    59    78x          if (!$whole) {
++    60    73x              $this->resetCode = $frame->errorCode;
++    61    73x              $this->reassembly = null;
      62                 }
      63
-+    64    77x          return $grown;
++    64    78x          return $grown;
      65             }
      66
-+    67   417x      public function read(): string
++    67   424x      public function read(): string
      68             {
-+    69   417x          if (!$this->reassembly instanceof Reassembly) {
++    69   424x          if (!$this->reassembly instanceof Reassembly) {
 +    70    19x              $this->resetRead = null !== $this->resetCode;
      71
 +    72    19x              return '';
      73                 }
      74
-+    75   411x          return $this->reassembly->read();
++    75   418x          return $this->reassembly->read();
      76             }
      77
-+    78   434x      public function finished(): bool
++    78   441x      public function finished(): bool
      79             {
-+    80   434x          return null !== $this->resetCode || $this->consumed() === $this->finalSize;
++    80   441x          return null !== $this->resetCode || $this->consumed() === $this->finalSize;
      81             }
      82
-+    83   368x      public function resetCode(): ?int
++    83   373x      public function resetCode(): ?int
      84             {
-+    85   368x          return $this->resetCode;
++    85   373x          return $this->resetCode;
      86             }
      87
 +    88    19x      public function resetFinalSize(): ?int
@@ -138,64 +138,64 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   111    16x          return $this->settled() ? null : $this->stop;
     112             }
     113
-+   114    38x      public function stopAcknowledged(): void
++   114    39x      public function stopAcknowledged(): void
     115             {
-+   116    38x          $this->stopAcknowledged = true;
++   116    39x          $this->stopAcknowledged = true;
     117             }
     118
-+   119   460x      public function update(): ?MaxStreamData
++   119   467x      public function update(): ?MaxStreamData
     120             {
-+   121   460x          if (null !== $this->finalSize) {
-+   122   357x              return null;
++   121   467x          if (null !== $this->finalSize) {
++   122   363x              return null;
     123                 }
     124
-+   125   446x          $maximum = $this->credit->advance($this->consumed(), $this->window);
++   125   453x          $maximum = $this->credit->advance($this->consumed(), $this->window);
     126
-+   127   446x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
++   127   453x          return null === $maximum ? null : new MaxStreamData($this->id, $maximum);
     128             }
     129
-+   130     4x      public function maximum(): ?MaxStreamData
++   130     5x      public function maximum(): ?MaxStreamData
     131             {
-+   132     4x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
++   132     5x          return null === $this->finalSize ? new MaxStreamData($this->id, $this->credit->limit()) : null;
     133             }
     134
-+   135   468x      public function consumed(): int
++   135   475x      public function consumed(): int
     136             {
-+   137   468x          return $this->reassembly?->readOffset() ?? $this->highest;
++   137   475x          return $this->reassembly?->readOffset() ?? $this->highest;
     138             }
     139
-+   140   400x      public function done(): bool
++   140   406x      public function done(): bool
     141             {
-+   142   400x          return $this->finished() && (null === $this->resetCode ? !$this->stop instanceof StopSending || $this->settled() : $this->resetRead || $this->stop instanceof StopSending);
++   142   406x          return $this->finished() && (null === $this->resetCode ? !$this->stop instanceof StopSending || $this->settled() : $this->resetRead || $this->stop instanceof StopSending);
     143             }
     144
-+   145    20x      private function settled(): bool
++   145    19x      private function settled(): bool
     146             {
-+   147    20x          return null !== $this->resetCode || $this->stopAcknowledged || $this->contiguous === $this->finalSize;
++   147    19x          return null !== $this->resetCode || $this->stopAcknowledged || $this->contiguous === $this->finalSize;
     148             }
     149
-+   150   448x      private function account(int $end, bool $fin): int
++   150   455x      private function account(int $end, bool $fin): int
     151             {
-+   152   448x          if (null !== $this->finalSize && ($end > $this->finalSize || ($fin && $end !== $this->finalSize))) {
++   152   455x          if (null !== $this->finalSize && ($end > $this->finalSize || ($fin && $end !== $this->finalSize))) {
 +   153     8x              throw new ProtocolError(TransportError::FinalSizeError, \sprintf('The peer sent stream %d data or a final size of %d against the final size %d it set; close the connection.', $this->id, $end, $this->finalSize));
     154                 }
     155
-+   156   448x          if ($fin && $end < $this->highest) {
++   156   455x          if ($fin && $end < $this->highest) {
 +   157     4x              throw new ProtocolError(TransportError::FinalSizeError, \sprintf('The peer set stream %d final size to %d after sending data up to %d; close the connection.', $this->id, $end, $this->highest));
     158                 }
     159
-+   160   448x          if ($end > $this->credit->limit()) {
++   160   455x          if ($end > $this->credit->limit()) {
 +   161     5x              throw new ProtocolError(TransportError::FlowControlError, \sprintf('The peer sent stream %d data up to offset %d, beyond the MAX_STREAM_DATA %d we advertised; close the connection.', $this->id, $end, $this->credit->limit()));
     162                 }
     163
-+   164   447x          $grown = max(0, $end - $this->highest);
-+   165   447x          $this->highest += $grown;
++   164   454x          $grown = max(0, $end - $this->highest);
++   165   454x          $this->highest += $grown;
     166
-+   167   447x          if ($fin) {
-+   168   367x              $this->finalSize = $end;
++   167   454x          if ($fin) {
++   168   373x              $this->finalSize = $end;
     169                 }
     170
-+   171   447x          return $grown;
++   171   454x          return $grown;
     172             }
     173         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Io/Ready.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Io/Ready.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -42,11 +42,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18             public const float LONGEST = 9_223_372_036.0;
      19
      20             /** @param resource $socket */
-+    21   442x      public static function readable(mixed $socket, float $seconds, ?Condition $or = null): bool
++    21    11x      public static function readable(mixed $socket, float $seconds, ?Condition $or = null): bool
      22             {
      23                 try {
-+    24   442x              return Io::readable($socket, min($seconds, self::LONGEST), $or);
-+    25    18x          } catch (DescriptorLimit|InvalidOption $error) {
++    24    11x              return Io::readable($socket, min($seconds, self::LONGEST), $or);
++    25     3x          } catch (DescriptorLimit|InvalidOption $error) {
 +    26     3x              throw self::failure($error);
      27                 }
      28             }
@@ -54,7 +54,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    30     3x      private static function failure(DescriptorLimit|InvalidOption $error): Failure|InvalidOption
      31             {
 +    32     3x          if ($error instanceof DescriptorLimit) {
-+    33     1x              return new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open', $error->limit), previous: $error);
++    33     1x              return new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, or run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows)', $error->limit), previous: $error);
      34                 }
      35
 +    36     2x          return $error->option === 'stream' ? new Failure(NetworkFailure::Closed, 'the socket was closed before the client could wait on it', previous: $error) : $error;

@@ -2,7 +2,7 @@
 
 # `packages/async/src/Exceptions/`
 
-**100.0%** covered: 41 of 41.
+**100.0%** covered: 42 of 42.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
@@ -17,6 +17,7 @@
 | [InvalidOption.php](InvalidOption.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [ListenFailed.php](ListenFailed.php.md) | 100.0% | ██████████ | 3 | 3 | 0 |
 | [MissingExtension.php](MissingExtension.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
+| [PeerUnreachable.php](PeerUnreachable.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [ScopeClosed.php](ScopeClosed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [SocketClosed.php](SocketClosed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [TimedOut.php](TimedOut.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |

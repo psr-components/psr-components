@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 59 of 59.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Quic/Php/AckTracker.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -58,126 +58,126 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      32
      33             private int $largestEliciting = -1;
      34
-+    35   627x      public function received(int $packetNumber, bool $ackEliciting, int $now, int $held = 0): bool
++    35   635x      public function received(int $packetNumber, bool $ackEliciting, int $now, int $held = 0): bool
      36             {
-+    37   627x          if ($packetNumber <= $this->floor || $this->contains($packetNumber)) {
++    37   635x          if ($packetNumber <= $this->floor || $this->contains($packetNumber)) {
 +    38    17x              return false;
      39                 }
      40
-+    41   627x          $largest = $this->ranges === [] ? null : $this->ranges[0][1];
-+    42   627x          $outOfOrder = null !== $largest && $packetNumber !== $largest + 1;
++    41   635x          $largest = $this->ranges === [] ? null : $this->ranges[0][1];
++    42   635x          $outOfOrder = null !== $largest && $packetNumber !== $largest + 1;
      43
-+    44   627x          $this->insert($packetNumber);
-+    45   627x          $this->unreported = true;
++    44   635x          $this->insert($packetNumber);
++    45   635x          $this->unreported = true;
      46
-+    47   627x          if (null === $largest || $packetNumber > $largest) {
-+    48   627x              $this->largestTime = $now;
-+    49   627x              $this->largestHeld = $held;
++    47   635x          if (null === $largest || $packetNumber > $largest) {
++    48   635x              $this->largestTime = $now;
++    49   635x              $this->largestHeld = $held;
      50                 }
      51
-+    52   627x          if ($ackEliciting) {
-+    53   623x              $this->largestEliciting = max($this->largestEliciting, $packetNumber);
-+    54   623x              ++$this->pending;
-+    55   623x              $this->firstPendingTime ??= $now;
++    52   635x          if ($ackEliciting) {
++    53   631x              $this->largestEliciting = max($this->largestEliciting, $packetNumber);
++    54   631x              ++$this->pending;
++    55   631x              $this->firstPendingTime ??= $now;
      56
-+    57   623x              if ($outOfOrder || $this->pending >= 2) {
-+    58   433x                  $this->immediateAt ??= $now;
++    57   631x              if ($outOfOrder || $this->pending >= 2) {
++    58   441x                  $this->immediateAt ??= $now;
      59                     }
      60                 }
      61
-+    62   627x          return true;
++    62   635x          return true;
      63             }
      64
-+    65   612x      public function frame(int $now, int $ackDelayExponent): ?Ack
++    65   620x      public function frame(int $now, int $ackDelayExponent): ?Ack
      66             {
-+    67   612x          if ([] === $this->ranges) {
++    67   620x          if ([] === $this->ranges) {
 +    68     2x              return null;
      69                 }
      70
-+    71   611x          $micros = intdiv(max(0, $this->largestHeld > 0 ? $this->largestHeld - Recovery::GRANULARITY : $now - $this->largestTime), 1000);
++    71   619x          $micros = intdiv(max(0, $this->largestHeld > 0 ? $this->largestHeld - Recovery::GRANULARITY : $now - $this->largestTime), 1000);
      72
-+    73   611x          return new Ack($this->ranges[0][1], $micros >> $ackDelayExponent, $this->ranges);
++    73   619x          return new Ack($this->ranges[0][1], $micros >> $ackDelayExponent, $this->ranges);
      74             }
      75
-+    76   655x      public function due(int $maxAckDelayNs): ?int
++    76   668x      public function due(int $maxAckDelayNs): ?int
      77             {
-+    78   655x          if (null === $this->firstPendingTime) {
-+    79   651x              return null;
++    78   668x          if (null === $this->firstPendingTime) {
++    79   664x              return null;
      80                 }
      81
-+    82   596x          return $this->immediateAt ?? $this->firstPendingTime + $maxAckDelayNs;
++    82   604x          return $this->immediateAt ?? $this->firstPendingTime + $maxAckDelayNs;
      83             }
      84
-+    85   650x      public function unreported(int $now, int $maxAckDelayNs): bool
++    85   663x      public function unreported(int $now, int $maxAckDelayNs): bool
      86             {
-+    87   650x          return $this->unreported && ($this->largestEliciting <= $this->floor || $now - $this->largestTime <= $maxAckDelayNs);
++    87   663x          return $this->unreported && ($this->largestEliciting <= $this->floor || $now - $this->largestTime <= $maxAckDelayNs);
      88             }
      89
-+    90    16x      public function unconfirmed(): bool
++    90    15x      public function unconfirmed(): bool
      91             {
-+    92    16x          return $this->largestEliciting > $this->floor;
++    92    15x          return $this->largestEliciting > $this->floor;
      93             }
      94
-+    95   596x      public function sent(): void
++    95   604x      public function sent(): void
      96             {
-+    97   596x          $this->unreported = false;
-+    98   596x          $this->pending = 0;
-+    99   596x          $this->firstPendingTime = null;
-+   100   596x          $this->immediateAt = null;
++    97   604x          $this->unreported = false;
++    98   604x          $this->pending = 0;
++    99   604x          $this->firstPendingTime = null;
++   100   604x          $this->immediateAt = null;
     101             }
     102
-+   103   488x      public function acknowledged(int $largestAckedOfOurAck): void
++   103   495x      public function acknowledged(int $largestAckedOfOurAck): void
     104             {
-+   105   488x          $this->floor = max($this->floor, $largestAckedOfOurAck);
-+   106   488x          $kept = [];
-+   107   488x          foreach ($this->ranges as [$low, $high]) {
-+   108   488x              if ($high <= $this->floor) {
-+   109    23x                  break;
++   105   495x          $this->floor = max($this->floor, $largestAckedOfOurAck);
++   106   495x          $kept = [];
++   107   495x          foreach ($this->ranges as [$low, $high]) {
++   108   495x              if ($high <= $this->floor) {
++   109    32x                  break;
     110                     }
-+   111   485x              $kept[] = [max($low, $this->floor + 1), $high];
++   111   492x              $kept[] = [max($low, $this->floor + 1), $high];
     112                 }
-+   113   488x          $this->ranges = $kept;
++   113   495x          $this->ranges = $kept;
     114             }
     115
-+   116   627x      private function contains(int $packetNumber): bool
++   116   635x      private function contains(int $packetNumber): bool
     117             {
-+   118   627x          foreach ($this->ranges as [$low, $high]) {
-+   119   542x              if ($packetNumber > $high) {
-+   120   539x                  return false;
++   118   635x          foreach ($this->ranges as [$low, $high]) {
++   119   549x              if ($packetNumber > $high) {
++   120   546x                  return false;
     121                     }
 +   122    25x              if ($packetNumber >= $low) {
 +   123    14x                  return true;
     124                     }
     125                 }
     126
-+   127   627x          return false;
++   127   635x          return false;
     128             }
     129
-+   130   627x      private function insert(int $packetNumber): void
++   130   635x      private function insert(int $packetNumber): void
     131             {
-+   132   627x          $index = 0;
-+   133   627x          $count = \count($this->ranges);
-+   134   627x          while ($index < $count && $this->ranges[$index][0] > $packetNumber) {
++   132   635x          $index = 0;
++   133   635x          $count = \count($this->ranges);
++   134   635x          while ($index < $count && $this->ranges[$index][0] > $packetNumber) {
 +   135    15x              ++$index;
     136                 }
     137
-+   138   627x          $joinsAbove = $index > 0 && $this->ranges[$index - 1][0] === $packetNumber + 1;
-+   139   627x          $joinsBelow = $index < $count && $this->ranges[$index][1] === $packetNumber - 1;
++   138   635x          $joinsAbove = $index > 0 && $this->ranges[$index - 1][0] === $packetNumber + 1;
++   139   635x          $joinsBelow = $index < $count && $this->ranges[$index][1] === $packetNumber - 1;
     140
-+   141   627x          if ($joinsAbove && $joinsBelow) {
++   141   635x          if ($joinsAbove && $joinsBelow) {
 +   142     9x              $this->ranges[$index - 1] = [$this->ranges[$index][0], $this->ranges[$index - 1][1]];
 +   143     9x              array_splice($this->ranges, $index, 1);
-+   144   627x          } elseif ($joinsAbove) {
++   144   635x          } elseif ($joinsAbove) {
 +   145     9x              $this->ranges[$index - 1] = [$packetNumber, $this->ranges[$index - 1][1]];
-+   146   627x          } elseif ($joinsBelow) {
-+   147   531x              $this->ranges[$index] = [$this->ranges[$index][0], $packetNumber];
++   146   635x          } elseif ($joinsBelow) {
++   147   538x              $this->ranges[$index] = [$this->ranges[$index][0], $packetNumber];
     148                 } else {
-+   149   627x              array_splice($this->ranges, $index, 0, [[$packetNumber, $packetNumber]]);
++   149   635x              array_splice($this->ranges, $index, 0, [[$packetNumber, $packetNumber]]);
     150                 }
     151
-+   152   627x          while (\count($this->ranges) > self::MAX_RANGES) {
-+   153     4x              $dropped = array_pop($this->ranges);
-+   154     4x              $this->floor = max($this->floor, $dropped[1]);
++   152   635x          while (\count($this->ranges) > self::MAX_RANGES) {
++   153     5x              $dropped = array_pop($this->ranges);
++   154     5x              $this->floor = max($this->floor, $dropped[1]);
     155                 }
     156             }
     157         }

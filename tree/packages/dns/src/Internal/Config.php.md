@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 68 of 68.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Config.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Config.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -37,38 +37,38 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14              * @param non-empty-list<array{string, int}> $servers
      15              * @param list<string> $search
      16              */
-+    17   547x      public function __construct(
++    17   569x      public function __construct(
      18                 public array $servers,
      19                 public array $search,
      20                 public int $ndots,
      21                 public float $timeout,
      22                 public int $attempts,
      23                 public bool $rotate,
-+    24   547x      ) {}
++    24   569x      ) {}
      25
      26             /**
      27              * @param array<mixed> $servers
      28              * @param array<mixed> $search
      29              */
-+    30   520x      public static function of(array $servers, array $search, int $ndots, float|int $serverTimeout, int $attempts, bool $rotate): self
++    30   542x      public static function of(array $servers, array $search, int $ndots, float|int $serverTimeout, int $attempts, bool $rotate): self
      31             {
-+    32   520x          $parsed = [];
++    32   542x          $parsed = [];
      33
-+    34   520x          foreach ($servers as $server) {
-+    35   517x              if (! \is_string($server)) {
++    34   542x          foreach ($servers as $server) {
++    35   539x              if (! \is_string($server)) {
 +    36     2x                  throw new InvalidOption('servers', 'has a member that is not a string; give each server as an address with an optional port');
      37                     }
      38
-+    39   515x              $parsed[] = self::server($server);
++    39   537x              $parsed[] = self::server($server);
      40                 }
      41
-+    42   489x          if ($parsed === []) {
++    42   511x          if ($parsed === []) {
 +    43     3x              throw new InvalidOption('servers', "is empty; give at least one server, or use Resolver::system() for the machine's own");
      44                 }
      45
-+    46   486x          $names = [];
++    46   508x          $names = [];
      47
-+    48   486x          foreach ($search as $entry) {
++    48   508x          foreach ($search as $entry) {
 +    49    81x              if (! \is_string($entry)) {
 +    50     1x                  throw new InvalidOption('search', 'has a member that is not a string');
      51                     }
@@ -80,48 +80,48 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      57                     }
      58                 }
      59
-+    60   483x          if ($ndots < 0 || $ndots > 15) {
++    60   505x          if ($ndots < 0 || $ndots > 15) {
 +    61     3x              throw new InvalidOption('ndots', 'is not between 0 and 15');
      62                 }
      63
-+    64   480x          self::bounded($serverTimeout, $attempts);
++    64   502x          self::bounded($serverTimeout, $attempts);
      65
-+    66   469x          return new self($parsed, $names, $ndots, (float) $serverTimeout, $attempts, $rotate);
++    66   491x          return new self($parsed, $names, $ndots, (float) $serverTimeout, $attempts, $rotate);
      67             }
      68
-+    69   547x      public static function bounded(float|int|null $serverTimeout, ?int $attempts): void
++    69   569x      public static function bounded(float|int|null $serverTimeout, ?int $attempts): void
      70             {
-+    71   547x          if ($serverTimeout !== null && (! \is_finite($serverTimeout) || $serverTimeout <= 0 || $serverTimeout > 86_400)) {
++    71   569x          if ($serverTimeout !== null && (! \is_finite($serverTimeout) || $serverTimeout <= 0 || $serverTimeout > 86_400)) {
 +    72    14x              throw new InvalidOption('serverTimeout', 'is not a finite number of seconds above 0 and at most 86400');
      73                 }
      74
-+    75   533x          if ($attempts !== null && $attempts < 1) {
++    75   555x          if ($attempts !== null && $attempts < 1) {
 +    76     3x              throw new InvalidOption('attempts', 'is below 1');
      77                 }
      78             }
      79
-+    80   600x      public static function ip(string $address): bool
++    80   622x      public static function ip(string $address): bool
      81             {
-+    82   600x          return self::packed($address) !== null;
++    82   622x          return self::packed($address) !== null;
      83             }
      84
-+    85   780x      public static function packed(string $address): ?string
++    85   802x      public static function packed(string $address): ?string
      86             {
-+    87   780x          $cut = \strpos($address, '%');
-+    88   780x          $text = $cut === false ? $address : \substr($address, 0, $cut);
++    87   802x          $cut = \strpos($address, '%');
++    88   802x          $text = $cut === false ? $address : \substr($address, 0, $cut);
      89
-+    90   780x          if (\preg_match('/\A[0-9A-Fa-f:.]+\z/', $text) !== 1 || self::leadingZero($text)) {
++    90   802x          if (\preg_match('/\A[0-9A-Fa-f:.]+\z/', $text) !== 1 || self::leadingZero($text)) {
 +    91   195x              return null;
      92                 }
      93
-+    94   722x          $binary = @\inet_pton($text);
++    94   744x          $binary = @\inet_pton($text);
      95
-+    96   722x          if ($binary === false) {
++    96   744x          if ($binary === false) {
 +    97    23x              return null;
      98                 }
      99
-+   100   721x          if ($cut === false) {
-+   101   698x              return $binary;
++   100   743x          if ($cut === false) {
++   101   720x              return $binary;
     102                 }
     103
 +   104    43x          $zone = \substr($address, $cut + 1);
@@ -151,15 +151,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     128             }
     129
     130             /** @return array{string, int} */
-+   131   515x      private static function server(string $text): array
++   131   537x      private static function server(string $text): array
     132             {
-+   133   515x          if (\str_contains($text, '://')) {
++   133   537x          if (\str_contains($text, '://')) {
 +   134     2x              throw new InvalidOption('servers', \sprintf('has "%s", which carries a scheme; schemes are kept for a later release, so give an address with an optional port', Text::shown($text)));
     135                 }
     136
-+   137   513x          $port = '53';
++   137   535x          $port = '53';
     138
-+   139   513x          if (\str_starts_with($text, '[')) {
++   139   535x          if (\str_starts_with($text, '[')) {
 +   140    14x              $close = \strpos($text, ']');
     141
 +   142    14x              if ($close === false) {
@@ -170,36 +170,36 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   147    13x              $rest = \substr($text, $close + 1);
     148
 +   149    13x              $port = $rest === '' ? '53' : ($rest[0] === ':' ? \substr($rest, 1) : $rest);
-+   150   504x          } elseif (\substr_count($text, ':') === 1) {
-+   151   361x              [$address, $port] = \explode(':', $text);
++   150   526x          } elseif (\substr_count($text, ':') === 1) {
++   151   383x              [$address, $port] = \explode(':', $text);
     152                 } else {
 +   153   169x              $address = $text;
     154                 }
     155
-+   156   512x          $cut = \strpos($address, '%');
++   156   534x          $cut = \strpos($address, '%');
     157
-+   158   512x          if (self::leadingZero($cut === false ? $address : \substr($address, 0, $cut))) {
++   158   534x          if (self::leadingZero($cut === false ? $address : \substr($address, 0, $cut))) {
 +   159     7x              throw new InvalidOption('servers', \sprintf('has "%s", which has a leading zero in an IPv4 octet; write each octet without one, as in 192.0.2.1', Text::shown($text)));
     160                 }
     161
-+   162   505x          if ($cut !== false && $cut < \strlen($address) - 1 && ! self::zone(\substr($address, $cut + 1))) {
++   162   527x          if ($cut !== false && $cut < \strlen($address) - 1 && ! self::zone(\substr($address, $cut + 1))) {
 +   163     6x              throw new InvalidOption('servers', \sprintf('has "%s", whose zone is not 1 to 32 letters, digits, dots, underscores or hyphens; give the name of the interface, as in fe80::1%%eth0', Text::shown($text)));
     164                 }
     165
-+   166   499x          if (! self::ip($address)) {
++   166   521x          if (! self::ip($address)) {
 +   167     8x              throw new InvalidOption('servers', \sprintf('has "%s", which is not an IP address with an optional port', Text::shown($text)));
     168                 }
     169
-+   170   491x          if (\preg_match('/^\d+$/', $port) !== 1 || (int) $port < 1 || (int) $port > 65_535) {
++   170   513x          if (\preg_match('/^\d+$/', $port) !== 1 || (int) $port < 1 || (int) $port > 65_535) {
 +   171     5x              throw new InvalidOption('servers', \sprintf('has "%s", whose port is not between 1 and 65535', Text::shown($text)));
     172                 }
     173
-+   174   486x          return [$address, (int) $port];
++   174   508x          return [$address, (int) $port];
     175             }
     176
-+   177   745x      private static function leadingZero(string $text): bool
++   177   767x      private static function leadingZero(string $text): bool
     178             {
-+   179   745x          return \preg_match('/(?:\A|:)((?:[0-9]+\.){3}[0-9]+)\z/', $text, $dotted) === 1 && \preg_match('/(?:\A|\.)0[0-9]/', $dotted[1]) === 1;
++   179   767x          return \preg_match('/(?:\A|:)((?:[0-9]+\.){3}[0-9]+)\z/', $text, $dotted) === 1 && \preg_match('/(?:\A|\.)0[0-9]/', $dotted[1]) === 1;
     180             }
     181
 +   182    47x      private static function zone(string $zone): bool

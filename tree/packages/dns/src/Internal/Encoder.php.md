@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 8 of 8.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Encoder.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Encoder.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -32,24 +32,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       9         {
      10             private const string OPT = "\x00\x00\x29\x04\xd0\x00\x00\x00\x00\x00\x00";
      11
-+    12   348x      public static function query(int $id, string $name, int $type, bool $edns = true): string
++    12   370x      public static function query(int $id, string $name, int $type, bool $edns = true): string
      13             {
-+    14   348x          return pack('n6', $id, 0x0100, 1, 0, 0, $edns ? 1 : 0) . Names::wire($name) . pack('n2', $type, 1) . ($edns ? self::OPT : '');
++    14   370x          return pack('n6', $id, 0x0100, 1, 0, 0, $edns ? 1 : 0) . Names::wire($name) . pack('n2', $type, 1) . ($edns ? self::OPT : '');
      15             }
      16
-+    17   306x      public static function message(Message $message): string
++    17   318x      public static function message(Message $message): string
      18             {
-+    19   306x          $bytes = pack('n6', $message->id, $message->flags, $message->name === null ? 0 : 1, \count($message->answers), \count($message->authority), \count($message->additional) + ($message->udpSize === null ? 0 : 1));
++    19   318x          $bytes = pack('n6', $message->id, $message->flags, $message->name === null ? 0 : 1, \count($message->answers), \count($message->authority), \count($message->additional) + ($message->udpSize === null ? 0 : 1));
      20
-+    21   306x          if ($message->name !== null) {
-+    22   304x              $bytes .= Names::wire($message->name) . pack('n2', $message->type, 1);
++    21   318x          if ($message->name !== null) {
++    22   316x              $bytes .= Names::wire($message->name) . pack('n2', $message->type, 1);
      23                 }
      24
-+    25   306x          foreach ([...$message->answers, ...$message->authority, ...$message->additional] as $record) {
-+    26   237x              $bytes .= Names::wire($record->name) . pack('nnNn', $record->type, 1, $record->ttl, \strlen($record->data)) . $record->data;
++    25   318x          foreach ([...$message->answers, ...$message->authority, ...$message->additional] as $record) {
++    26   245x              $bytes .= Names::wire($record->name) . pack('nnNn', $record->type, 1, $record->ttl, \strlen($record->data)) . $record->data;
      27                 }
      28
-+    29   306x          return $message->udpSize === null ? $bytes : $bytes . self::opt($message->udpSize, $message->rcode);
++    29   318x          return $message->udpSize === null ? $bytes : $bytes . self::opt($message->udpSize, $message->rcode);
      30             }
      31
 +    32     5x      private static function opt(int $size, int $rcode): string

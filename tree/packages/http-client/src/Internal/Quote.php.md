@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 5 of 5.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quote.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Quote.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -38,9 +38,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      15
      16             public const int ITEM = 128;
      17
-+    18   736x      public static function text(string $text, int $longest = self::LONGEST): string
++    18   737x      public static function text(string $text, int $longest = self::LONGEST): string
      19             {
-+    20   736x          return strlen($text) > $longest ? self::bytes(substr($text, 0, $longest)) . '…' : self::bytes($text);
++    20   737x          return strlen($text) > $longest ? self::bytes(substr($text, 0, $longest)) . '…' : self::bytes($text);
      21             }
      22
      23             /** @param list<string> $items */
@@ -52,9 +52,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    29    92x          return implode($separator, $shown) . ($more > 0 ? sprintf(' and %d more', $more) : '');
      30             }
      31
-+    32   736x      private static function bytes(string $bytes): string
++    32   737x      private static function bytes(string $bytes): string
      33             {
-+    34   736x          return (string) preg_replace_callback('/[^\x20-\x5b\x5d-\x7e]/', static fn(array $byte): string => sprintf('\x%02x', ord($byte[0])), $bytes);
++    34   737x          return (string) preg_replace_callback('/[^\x20-\x5b\x5d-\x7e]/', static fn(array $byte): string => sprintf('\x%02x', ord($byte[0])), $bytes);
      35             }
      36         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 26 of 26.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Io/Connector.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Io/Connector.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -50,11 +50,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      24          */
      25         final readonly class Connector
      26         {
-+    27   793x      public static function origin(UriInterface $uri): string
++    27   794x      public static function origin(UriInterface $uri): string
      28             {
-+    29   793x          $scheme = strtolower($uri->getScheme());
++    29   794x          $scheme = strtolower($uri->getScheme());
      30
-+    31   793x          return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
++    31   794x          return $scheme . '://' . strtolower($uri->getHost()) . ':' . ($uri->getPort() ?? ($scheme === 'https' ? 443 : 80));
      32             }
      33
 +    34   536x      public static function open(UriInterface $uri, Tls $tls, ResolverInterface $resolver, float $connectTimeout, Deadline $deadline, Http2 $http2 = Http2::Negotiate): Connection
@@ -63,16 +63,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      37             }
      38
      39             /** @return list<string> */
-+    40   571x      public static function alpn(Http2 $http2): array
++    40   572x      public static function alpn(Http2 $http2): array
      41             {
-+    42   571x          return $http2 === Http2::Off ? ['http/1.1'] : ['h2', 'http/1.1'];
++    42   572x          return $http2 === Http2::Off ? ['http/1.1'] : ['h2', 'http/1.1'];
      43             }
      44
-+    45   523x      public static function opened(UriInterface $uri, NetConnection $connection, Http2 $http2): Connection
++    45   524x      public static function opened(UriInterface $uri, NetConnection $connection, Http2 $http2): Connection
      46             {
-+    47   523x          $negotiated = $connection->tls?->alpn;
++    47   524x          $negotiated = $connection->tls?->alpn;
      48
-+    49   523x          return new Connection(self::origin($uri), $connection, $negotiated === 'h2' || (!$connection->tls instanceof TlsInfo && $http2 === Http2::PriorKnowledge) ? '2' : '1.1');
++    49   524x          return new Connection(self::origin($uri), $connection, $negotiated === 'h2' || (!$connection->tls instanceof TlsInfo && $http2 === Http2::PriorKnowledge) ? '2' : '1.1');
      50             }
      51
      52             /**
@@ -90,37 +90,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      64              * @param (Closure(QuicConnection): void)|null $dialed
      65              * @param (Closure(string, string, int, Tls, list<string>, Closure(int): string): QuicConnection)|null $transport
      66              */
-+    67   188x      public static function handshake(UriInterface $uri, Dial $dial, string $address, Tls $tls, ?Closure $dialed = null, ?Closure $transport = null): Connection
++    67   189x      public static function handshake(UriInterface $uri, Dial $dial, string $address, Tls $tls, ?Closure $dialed = null, ?Closure $transport = null): Connection
      68             {
-+    69   188x          $left = $dial->ensureTimeLeft([$address]);
-+    70   186x          $host = TlsClients::certificateHost($dial->host);
-+    71   186x          $quic = $transport instanceof Closure
++    69   189x          $left = $dial->ensureTimeLeft([$address]);
++    70   187x          $host = TlsClients::certificateHost($dial->host);
++    71   187x          $quic = $transport instanceof Closure
 +    72     7x              ? $transport($address, $host, $dial->port, $tls, ['h3'], ErrorCode::describe(...))
-+    73   179x              : Engine::connect(Engine::loaded(), $address, $host, $dial->port, $tls, ['h3'], ErrorCode::describe(...));
-+    74   183x          $dialed?->__invoke($quic);
++    73   180x              : Engine::connect(Engine::loaded(), $address, $host, $dial->port, $tls, ['h3'], ErrorCode::describe(...));
++    74   182x          $dialed?->__invoke($quic);
      75
-+    76   183x          $established = false;
++    76   182x          $established = false;
      77
      78                 try {
-+    79   183x              Driver::until($quic, $quic->established(...), $dial->deadline);
++    79   182x              Driver::until($quic, $quic->established(...), $dial->deadline);
 +    80   142x              $established = true;
-+    81    42x          } catch (Failure $error) {
-+    82    29x              throw $error->failure === NetworkFailure::Timeout
++    81    41x          } catch (Failure $error) {
++    82    28x              throw $error->failure === NetworkFailure::Timeout
 +    83     9x                  ? new Failure(NetworkFailure::Connect, sprintf('the QUIC handshake with %s:%d%s did not finish: %s, or check that the server accepts HTTP/3 on UDP port %d, or set http3: Http3::Off if this network blocks UDP', Quote::text($dial->host), $dial->port, $address === $dial->host ? '' : " ({$address})", $dial->afterLookup($left), $dial->port))
-+    84    29x                  : $error;
++    84    28x                  : $error;
      85                 } finally {
-+    86   183x              if (!$established) {
-+    87    42x                  self::abandon($quic);
++    86   182x              if (!$established) {
++    87    41x                  self::abandon($quic);
      88                     }
      89                 }
      90
 +    91   142x          return new Connection(self::origin($uri), $quic, '3');
      92             }
      93
-+    94    43x      private static function abandon(QuicConnection $quic): void
++    94    42x      private static function abandon(QuicConnection $quic): void
      95             {
      96                 try {
-+    97    43x              $quic->close(ErrorCode::NoError->value);
++    97    42x              $quic->close(ErrorCode::NoError->value);
 +    98     1x          } catch (Failure) {
      99                 }
     100             }

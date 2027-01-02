@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 25 of 25.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Fields.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Fields.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -37,10 +37,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14
      15             private const string IPV4 = '(?:' . self::OCTET . '\.){3}' . self::OCTET;
      16
-+    17   349x      public static function name(string $argument, string $name): string
++    17   357x      public static function name(string $argument, string $name): string
      18             {
      19                 try {
-+    20   349x              return Names::ascii($name);
++    20   357x              return Names::ascii($name);
 +    21    16x          } catch (InvalidName $exception) {
 +    22    16x              throw new InvalidOption($argument, 'is a name that ' . $exception->reason);
      23                 }
@@ -67,25 +67,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    44     7x          return \chr($value);
      45             }
      46
-+    47   292x      public static function ttl(int $ttl): int
++    47   300x      public static function ttl(int $ttl): int
      48             {
-+    49   292x          if ($ttl < 0 || $ttl > 0x7fffffff) {
++    49   300x          if ($ttl < 0 || $ttl > 0x7fffffff) {
 +    50     2x              throw self::outside('ttl', $ttl, 0x7fffffff);
      51                 }
      52
-+    53   290x          return $ttl;
++    53   298x          return $ttl;
      54             }
      55
-+    56   231x      public static function address(string $argument, string $address, bool $six, string $verb = 'is'): string
++    56   239x      public static function address(string $argument, string $address, bool $six, string $verb = 'is'): string
      57             {
-+    58   231x          $pattern = $six ? '/\A(?:[0-9A-Fa-f:]*:[0-9A-Fa-f:]*|[0-9A-Fa-f:]*:' . self::IPV4 . ')\z/' : '/\A' . self::IPV4 . '\z/';
-+    59   231x          $packed = preg_match($pattern, $address) === 1 ? inet_pton($address) : false;
++    58   239x          $pattern = $six ? '/\A(?:[0-9A-Fa-f:]*:[0-9A-Fa-f:]*|[0-9A-Fa-f:]*:' . self::IPV4 . ')\z/' : '/\A' . self::IPV4 . '\z/';
++    59   239x          $packed = preg_match($pattern, $address) === 1 ? inet_pton($address) : false;
      60
-+    61   231x          if ($packed === false || \strlen($packed) !== ($six ? 16 : 4)) {
++    61   239x          if ($packed === false || \strlen($packed) !== ($six ? 16 : 4)) {
 +    62    10x              throw new InvalidOption($argument, \sprintf('%s %s, which is not an IPv%d address', $verb, Text::shown($address), $six ? 6 : 4));
      63                 }
      64
-+    65   222x          return $packed;
++    65   230x          return $packed;
      66             }
      67
 +    68    20x      public static function string(string $argument, string $value, string $reason = 'is longer than 255 bytes'): string

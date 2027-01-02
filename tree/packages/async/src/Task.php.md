@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 26 of 26.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Task.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Task.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -40,13 +40,13 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17             }
      18
      19             /** @internal */
-+    20  2011x      public function __construct(private readonly Strand $strand) {}
++    20  2113x      public function __construct(private readonly Strand $strand) {}
      21
-+    22   572x      public static function sleep(float|int $seconds): void
++    22   603x      public static function sleep(float|int $seconds): void
      23             {
-+    24   572x          $strand = Loop::strand();
++    24   603x          $strand = Loop::strand();
      25
-+    26   572x          if (!$strand instanceof Strand) {
++    26   603x          if (!$strand instanceof Strand) {
 +    27     4x              Loop::outside(static function () use ($seconds): void {
 +    28     4x                  self::sleep($seconds);
 +    29     4x              });
@@ -54,14 +54,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    31     4x              return;
      32                 }
      33
-+    34   572x          $strand->loop->sleep($seconds);
++    34   603x          $strand->loop->sleep($seconds);
      35             }
      36
-+    37   528x      public static function pass(): void
++    37   585x      public static function pass(): void
      38             {
-+    39   528x          $strand = Loop::strand();
++    39   585x          $strand = Loop::strand();
      40
-+    41   528x          if (!$strand instanceof Strand) {
++    41   585x          if (!$strand instanceof Strand) {
 +    42     2x              Loop::outside(static function (): void {
 +    43     2x                  self::pass();
 +    44     2x              });
@@ -69,37 +69,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    46     2x              return;
      47                 }
      48
-+    49   528x          $strand->loop->pass();
++    49   585x          $strand->loop->pass();
      50             }
      51
-+    52   249x      public function cancel(): void
++    52   256x      public function cancel(): void
      53             {
-+    54   249x          $this->strand->cancel();
++    54   256x          $this->strand->cancel();
      55             }
      56
      57             /** @return T */
-+    58   762x      public function await(): mixed
++    58   811x      public function await(): mixed
      59             {
-+    60   762x          $strand = $this->strand;
++    60   811x          $strand = $this->strand;
      61
-+    62   762x          if (!$strand->done) {
-+    63   666x              $current = Loop::strand();
++    62   811x          if (!$strand->done) {
++    63   711x              $current = Loop::strand();
      64
-+    65   666x              if (!$current instanceof Strand) {
++    65   711x              if (!$current instanceof Strand) {
 +    66     1x                  return Loop::outside(fn(): mixed => $this->await());
      67                     }
      68
-+    69   666x              $current->loop->park($strand->awaiters ??= new Queue());
++    69   711x              $current->loop->park($strand->awaiters ??= new Queue());
      70                 }
      71
-+    72   755x          if ($strand->error instanceof Throwable) {
-+    73    69x              throw $strand->error;
++    72   804x          if ($strand->error instanceof Throwable) {
++    73    75x              throw $strand->error;
      74                 }
      75
      76                 /** @var T $result */
-+    77   714x          $result = $strand->result;
++    77   757x          $result = $strand->result;
      78
-+    79   714x          return $result;
++    79   757x          return $result;
      80             }
      81         }
 ```

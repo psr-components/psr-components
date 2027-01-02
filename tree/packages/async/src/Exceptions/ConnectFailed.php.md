@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Exceptions/ConnectFailed.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Exceptions/ConnectFailed.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -35,17 +35,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12              * @internal
      13              * @param array<string, string> $answers
      14              */
-+    15   135x      public function __construct(public readonly ?int $port, public readonly array $answers)
++    15   127x      public function __construct(public readonly ?int $port, public readonly array $answers)
      16             {
-+    17   135x          $tried = [];
++    17   127x          $tried = [];
      18
-+    19   135x          foreach ($answers as $address => $answer) {
-+    20   135x              $tried[] = "{$address}: {$answer}";
++    19   127x          foreach ($answers as $address => $answer) {
++    20   127x              $tried[] = "{$address}: {$answer}";
      21                 }
      22
-+    23   135x          parent::__construct($port === null
++    23   127x          parent::__construct($port === null
 +    24     8x              ? sprintf('Cannot connect to the Unix socket (%s). Check that a server listens on that path and that this process may open it.', implode('; ', $tried))
-+    25   135x              : sprintf('Cannot connect on port %d (%s). Check that a server listens there and that the address is reachable, or try another address.', $port, implode('; ', $tried)));
++    25   127x              : sprintf('Cannot connect on port %d (%s). Check that a server listens there and that the address is reachable, or try another address.', $port, implode('; ', $tried)));
      26             }
      27         }
 ```

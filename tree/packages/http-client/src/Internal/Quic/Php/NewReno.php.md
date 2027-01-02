@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 39 of 39.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Quic/Php/NewReno.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -60,20 +60,20 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    37     8x          return $this->bytesInFlight;
      38             }
      39
-+    40   649x      public function canSend(int $bytes): bool
++    40   662x      public function canSend(int $bytes): bool
      41             {
-+    42   649x          return $this->bytesInFlight + $bytes <= $this->window;
++    42   662x          return $this->bytesInFlight + $bytes <= $this->window;
      43             }
      44
-+    45   707x      public function sent(SentPacket $packet): void
++    45   720x      public function sent(SentPacket $packet): void
      46             {
-+    47   707x          if (!$packet->inFlight) {
++    47   720x          if (!$packet->inFlight) {
 +    48     2x              return;
      49                 }
      50
-+    51   706x          $this->bytesInFlight += $packet->size;
++    51   719x          $this->bytesInFlight += $packet->size;
      52
-+    53   706x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
++    53   719x          if ($this->bytesInFlight + self::MAX_DATAGRAM_SIZE > $this->window) {
 +    54    49x              $this->fullAt = max($this->fullAt ?? $packet->timeSent, $packet->timeSent);
      55                 }
      56             }
@@ -81,17 +81,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58             /**
      59              * @param list<SentPacket> $packets
      60              */
-+    61   633x      public function acked(array $packets): void
++    61   641x      public function acked(array $packets): void
      62             {
-+    63   633x          foreach ($packets as $packet) {
-+    64   633x              if (!$packet->inFlight) {
-+    65   123x                  continue;
++    63   641x          foreach ($packets as $packet) {
++    64   641x              if (!$packet->inFlight) {
++    65   125x                  continue;
      66                     }
      67
-+    68   628x              $this->bytesInFlight -= $packet->size;
++    68   636x              $this->bytesInFlight -= $packet->size;
      69
-+    70   628x              if (!$this->limited($packet->timeSent) || $this->inRecovery($packet->timeSent)) {
-+    71   624x                  continue;
++    70   636x              if (!$this->limited($packet->timeSent) || $this->inRecovery($packet->timeSent)) {
++    71   632x                  continue;
      72                     }
      73
 +    74    41x              if ($this->window < $this->threshold) {
@@ -100,10 +100,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    77    39x                  continue;
      78                     }
      79
-+    80     5x              $this->avoidanceCredit += $packet->size;
-+    81     5x              if ($this->avoidanceCredit >= $this->window) {
-+    82     5x                  $this->avoidanceCredit -= $this->window;
-+    83     5x                  $this->window += self::MAX_DATAGRAM_SIZE;
++    80     7x              $this->avoidanceCredit += $packet->size;
++    81     7x              if ($this->avoidanceCredit >= $this->window) {
++    82     7x                  $this->avoidanceCredit -= $this->window;
++    83     7x                  $this->window += self::MAX_DATAGRAM_SIZE;
      84                     }
      85                 }
      86             }
@@ -111,25 +111,25 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      88             /**
      89              * @param list<SentPacket> $packets
      90              */
-+    91    52x      public function lost(array $packets, int $now, bool $persistent): void
++    91    57x      public function lost(array $packets, int $now, bool $persistent): void
      92             {
-+    93    52x          $lastLoss = null;
++    93    57x          $lastLoss = null;
      94
-+    95    52x          foreach ($packets as $packet) {
-+    96    52x              if ($packet->inFlight) {
-+    97    51x                  $this->bytesInFlight -= $packet->size;
-+    98    51x                  $lastLoss = max($lastLoss ?? $packet->timeSent, $packet->timeSent);
++    95    57x          foreach ($packets as $packet) {
++    96    57x              if ($packet->inFlight) {
++    97    56x                  $this->bytesInFlight -= $packet->size;
++    98    56x                  $lastLoss = max($lastLoss ?? $packet->timeSent, $packet->timeSent);
      99                     }
     100                 }
     101
-+   102    52x          if (null !== $lastLoss && !$this->inRecovery($lastLoss)) {
-+   103    51x              $this->recoveryStart = $now;
-+   104    51x              $this->threshold = intdiv($this->window, 2);
-+   105    51x              $this->window = max($this->threshold, self::MINIMUM_WINDOW);
-+   106    51x              $this->avoidanceCredit = 0;
++   102    57x          if (null !== $lastLoss && !$this->inRecovery($lastLoss)) {
++   103    56x              $this->recoveryStart = $now;
++   104    56x              $this->threshold = intdiv($this->window, 2);
++   105    56x              $this->window = max($this->threshold, self::MINIMUM_WINDOW);
++   106    56x              $this->avoidanceCredit = 0;
     107                 }
     108
-+   109    52x          if ($persistent) {
++   109    57x          if ($persistent) {
 +   110     2x              $this->window = self::MINIMUM_WINDOW;
 +   111     2x              $this->recoveryStart = null;
     112                 }
@@ -138,23 +138,23 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     115             /**
     116              * @param list<SentPacket> $packets
     117              */
-+   118   552x      public function discard(array $packets): void
++   118   560x      public function discard(array $packets): void
     119             {
-+   120   552x          foreach ($packets as $packet) {
-+   121   552x              if ($packet->inFlight) {
-+   122    34x                  $this->bytesInFlight -= $packet->size;
++   120   560x          foreach ($packets as $packet) {
++   121   560x              if ($packet->inFlight) {
++   122    35x                  $this->bytesInFlight -= $packet->size;
     123                     }
     124                 }
     125             }
     126
-+   127   628x      private function limited(int $timeSent): bool
++   127   636x      private function limited(int $timeSent): bool
     128             {
-+   129   628x          return null !== $this->fullAt && $timeSent <= $this->fullAt;
++   129   636x          return null !== $this->fullAt && $timeSent <= $this->fullAt;
     130             }
     131
-+   132    86x      private function inRecovery(int $timeSent): bool
++   132    87x      private function inRecovery(int $timeSent): bool
     133             {
-+   134    86x          return null !== $this->recoveryStart && $timeSent <= $this->recoveryStart;
++   134    87x          return null !== $this->recoveryStart && $timeSent <= $this->recoveryStart;
     135             }
     136         }
 ```

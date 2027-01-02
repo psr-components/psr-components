@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 8 of 8.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/log/src/Internal/LevelMethods.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/log/src/Internal/LevelMethods.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -60,9 +60,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      43
      44             /** @param array<array-key, mixed> $context */
      45             #[Override]
-+    46    47x      public function warning(string|Stringable $message, array $context = []): void
++    46    53x      public function warning(string|Stringable $message, array $context = []): void
      47             {
-+    48    47x          $this->log(LogLevel::Warning, $message, $context);
++    48    53x          $this->log(LogLevel::Warning, $message, $context);
      49             }
      50
      51             /** @param array<array-key, mixed> $context */

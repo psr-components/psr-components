@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 23 of 23.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Host.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Host.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -39,21 +39,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      16
      17             private const string ZONE = '/\A[A-Za-z0-9._-]{1,32}\z/';
      18
-+    19   948x      public static function bare(string $host): string
++    19   949x      public static function bare(string $host): string
      20             {
-+    21   948x          return self::of($host) ?? throw new Failure(NetworkFailure::Resolve, strpbrk($host, self::CONTROL) === false
++    21   949x          return self::of($host) ?? throw new Failure(NetworkFailure::Resolve, strpbrk($host, self::CONTROL) === false
 +    22    26x              ? sprintf('%s is not a host the client can connect to: brackets hold only an IPv6 address, as in [2001:db8::1], with an optional zone of 1 to 32 letters, digits, dots, hyphens and underscores after %%25 or %%, as in [fe80::1%%25en0]. Write a host name or an IPv4 address without brackets', Quote::text($host))
-+    23   948x              : sprintf('%s holds a control character or a space, which no host name or IP address holds. Check the URI', Quote::text($host)));
++    23   949x              : sprintf('%s holds a control character or a space, which no host name or IP address holds. Check the URI', Quote::text($host)));
      24             }
      25
-+    26  1002x      public static function of(string $host): ?string
++    26  1003x      public static function of(string $host): ?string
      27             {
-+    28  1002x          if (strpbrk($host, self::CONTROL) !== false) {
++    28  1003x          if (strpbrk($host, self::CONTROL) !== false) {
 +    29     9x              return null;
      30                 }
      31
-+    32   993x          if (strpbrk($host, '[]') === false) {
-+    33   955x              return self::zoned($host);
++    32   994x          if (strpbrk($host, '[]') === false) {
++    33   956x              return self::zoned($host);
      34                 }
      35
 +    36    44x          $inner = self::zoned(substr($host, 1, -1));
@@ -61,27 +61,27 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    38    44x          return $host[0] === '[' && $host[-1] === ']' && strpbrk($inner, '[]') === false && str_contains($inner, ':') && self::address($inner) ? $inner : null;
      39             }
      40
-+    41  1172x      public static function address(string $text): bool
++    41  1211x      public static function address(string $text): bool
      42             {
-+    43  1172x          if (str_contains($text, "\0")) {
++    43  1211x          if (str_contains($text, "\0")) {
 +    44     3x              return false;
      45                 }
      46
-+    47  1170x          $cut = strpos($text, '%');
++    47  1209x          $cut = strpos($text, '%');
      48
-+    49  1170x          if ($cut !== false) {
-+    50    33x              return self::ipv6(substr($text, 0, $cut)) && preg_match(self::ZONE, substr($text, $cut + 1)) === 1;
++    49  1209x          if ($cut !== false) {
++    50    34x              return self::ipv6(substr($text, 0, $cut)) && preg_match(self::ZONE, substr($text, $cut + 1)) === 1;
      51                 }
      52
-+    53  1147x          return str_contains($text, ':') ? self::ipv6($text) : self::canonical($text);
++    53  1185x          return str_contains($text, ':') ? self::ipv6($text) : self::canonical($text);
      54             }
      55
-+    56   993x      private static function zoned(string $host): string
++    56   994x      private static function zoned(string $host): string
      57             {
-+    58   993x          $cut = strpos($host, '%25');
++    58   994x          $cut = strpos($host, '%25');
      59
-+    60   993x          if ($cut === false || $cut !== strpos($host, '%')) {
-+    61   988x              return $host;
++    60   994x          if ($cut === false || $cut !== strpos($host, '%')) {
++    61   989x              return $host;
      62                 }
      63
 +    64     6x          $zone = substr($host, $cut + 3);
@@ -89,16 +89,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    66     6x          return preg_match(self::ZONE, $zone) === 1 && self::ipv6(substr($host, 0, $cut)) ? substr($host, 0, $cut) . '%' . $zone : $host;
      67             }
      68
-+    69    91x      private static function ipv6(string $text): bool
++    69    94x      private static function ipv6(string $text): bool
      70             {
-+    71    91x          return strlen((string) inet_pton($text)) === 16 && (!str_contains($text, '.') || self::canonical(substr($text, (int) strrpos($text, ':') + 1)));
++    71    94x          return strlen((string) inet_pton($text)) === 16 && (!str_contains($text, '.') || self::canonical(substr($text, (int) strrpos($text, ':') + 1)));
      72             }
      73
-+    74  1134x      private static function canonical(string $text): bool
++    74  1170x      private static function canonical(string $text): bool
      75             {
-+    76  1134x          $packed = inet_pton($text);
++    76  1170x          $packed = inet_pton($text);
      77
-+    78  1134x          return $packed !== false && strlen($packed) === 4 && inet_ntop($packed) === $text;
++    78  1170x          return $packed !== false && strlen($packed) === 4 && inet_ntop($packed) === $text;
      79             }
      80         }
 ```

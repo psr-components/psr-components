@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 154 of 154.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Records.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Records.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -59,12 +59,12 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    36   301x          return $record;
      37             }
      38
-+    39   570x      public static function at(string $name, int $type, int $ttl, string $message, int $offset, int $length): RecordInterface
++    39   578x      public static function at(string $name, int $type, int $ttl, string $message, int $offset, int $length): RecordInterface
      40             {
-+    41   570x          return match ($type) {
-+    42   316x              1 => $length === 4
-+    43   306x                  ? new A($name, 1, $ttl, $data = substr($message, $offset, 4), (string) inet_ntop($data))
-+    44   316x                  : throw new Malformed('an A record is not 4 bytes long'),
++    41   578x          return match ($type) {
++    42   324x              1 => $length === 4
++    43   314x                  ? new A($name, 1, $ttl, $data = substr($message, $offset, 4), (string) inet_ntop($data))
++    44   324x                  : throw new Malformed('an A record is not 4 bytes long'),
 +    45    10x              2 => new Ns($name, 2, $ttl, ...self::alone($message, $offset, $length, 'an NS')),
 +    46    61x              5 => new Cname($name, 5, $ttl, ...self::alone($message, $offset, $length, 'a CNAME')),
 +    47    30x              6 => self::soa($name, $ttl, $message, $offset, $length),
@@ -86,7 +86,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    63    61x              64 => self::svcb($name, 64, $ttl, $message, $offset, $length, 'an SVCB record'),
 +    64    16x              65 => self::svcb($name, 65, $ttl, $message, $offset, $length, 'an HTTPS record'),
 +    65    15x              257 => self::caa($name, $ttl, $message, $offset, $length),
-+    66   465x              default => new Raw($name, $type, $ttl, substr($message, $offset, $length)),
++    66   473x              default => new Raw($name, $type, $ttl, substr($message, $offset, $length)),
      67                 };
      68             }
      69

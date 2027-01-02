@@ -2,13 +2,13 @@
 
 # `packages/dns/src/`
 
-**100.0%** covered: 1,786 of 1,786.
+**100.0%** covered: 1,790 of 1,790.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Events/](Events/README.md) | 100.0% | ██████████ | 2 | 2 | 0 |
 | [Exceptions/](Exceptions/README.md) | 100.0% | ██████████ | 18 | 18 | 0 |
-| [Internal/](Internal/README.md) | 100.0% | ██████████ | 1,451 | 1,451 | 0 |
+| [Internal/](Internal/README.md) | 100.0% | ██████████ | 1,455 | 1,455 | 0 |
 | [Record/](Record/README.md) | 100.0% | ██████████ | 132 | 132 | 0 |
 | [Testing/](Testing/README.md) | 100.0% | ██████████ | 88 | 88 | 0 |
 | [Resolver.php](Resolver.php.md) | 100.0% | ██████████ | 95 | 95 | 0 |

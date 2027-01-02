@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 6 of 6.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Exceptions/LookupFailed.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Exceptions/LookupFailed.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -37,17 +37,17 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14             /**
      15              * @param list<array{server: string, outcome: string}> $tries
      16              */
-+    17   109x      public function __construct(
++    17   127x      public function __construct(
      18                 public readonly string $name,
      19                 public readonly int $type,
      20                 public readonly array $tries,
      21             ) {
-+    22   109x          parent::__construct(sprintf(
-+    23   109x              'No server gave a usable answer for %s (type %s): %s. Check the servers the resolver was given, or try again later.',
-+    24   109x              Text::shown($name),
-+    25   109x              Type::tryFrom($type)->name ?? (string) $type,
-+    26   109x              $tries === [] ? 'no server was tried' : implode('; ', array_map(static fn(array $try): string => Text::shown($try['server'] . ': ' . $try['outcome']), $tries)),
-+    27   109x          ));
++    22   127x          parent::__construct(sprintf(
++    23   127x              'No server gave a usable answer for %s (type %s): %s. Check the servers the resolver was given, or try again later.',
++    24   127x              Text::shown($name),
++    25   127x              Type::tryFrom($type)->name ?? (string) $type,
++    26   127x              $tries === [] ? 'no server was tried' : implode('; ', array_map(static fn(array $try): string => Text::shown($try['server'] . ': ' . $try['outcome']), $tries)),
++    27   127x          ));
      28             }
      29         }
 ```

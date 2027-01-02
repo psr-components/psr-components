@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 95 of 95.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Questions.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Questions.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -59,47 +59,47 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      36             /** @var array<int, Outcome> */
      37             private array $outcomes = [];
      38
-+    39   322x      public function __construct(private readonly Client $client, private readonly Reports $reports, int $limit = 32, private readonly ?Cache $cache = null)
++    39   334x      public function __construct(private readonly Client $client, private readonly Reports $reports, int $limit = 32, private readonly ?Cache $cache = null)
      40             {
-+    41   322x          $this->permits = new Semaphore($limit);
++    41   334x          $this->permits = new Semaphore($limit);
      42             }
      43
-+    44   231x      public function ask(string $name, int $type, Trace $trace): Outcome
++    44   243x      public function ask(string $name, int $type, Trace $trace): Outcome
      45             {
-+    46   231x          $cached = $this->closed ? null : $this->cache?->get($name, $type);
++    46   243x          $cached = $this->closed ? null : $this->cache?->get($name, $type);
      47
-+    48   231x          if ($cached instanceof Outcome) {
-+    49    40x              $this->reports->question($cached);
++    48   243x          if ($cached instanceof Outcome) {
++    49    48x              $this->reports->question($cached);
      50
-+    51    40x              return $cached;
++    51    48x              return $cached;
      52                 }
      53
-+    54   231x          $key = $type . ' ' . strtolower($name);
-+    55   231x          $flight = $this->flights[$key] ??= $this->start();
-+    56   231x          $line = spl_object_id($flight);
-+    57   231x          ++$this->tasks[$line];
-+    58   231x          $trace->link($this->traces[$line]);
++    54   243x          $key = $type . ' ' . strtolower($name);
++    55   243x          $flight = $this->flights[$key] ??= $this->start();
++    56   243x          $line = spl_object_id($flight);
++    57   243x          ++$this->tasks[$line];
++    58   243x          $trace->link($this->traces[$line]);
      59
      60                 try {
-+    61   231x              while (true) {
-+    62   231x                  $outcome = $this->outcomes[$line] ?? null;
++    61   243x              while (true) {
++    62   243x                  $outcome = $this->outcomes[$line] ?? null;
      63
-+    64   231x                  if ($outcome instanceof Outcome) {
++    64   243x                  if ($outcome instanceof Outcome) {
 +    65    12x                      return $outcome;
      66                         }
      67
-+    68   231x                  if ($this->closed) {
++    68   243x                  if ($this->closed) {
 +    69     8x                      throw new ResolverClosed();
      70                         }
      71
-+    72   227x                  if (!$this->led[$line]) {
-+    73   227x                      return $this->lead($key, $flight, $name, $type);
++    72   239x                  if (!$this->led[$line]) {
++    73   239x                      return $this->lead($key, $flight, $name, $type);
      74                         }
      75
 +    76    20x                  $flight->wait();
      77                     }
      78                 } finally {
-+    79   231x              $this->leave($key, $flight);
++    79   243x              $this->leave($key, $flight);
      80                 }
      81             }
      82
@@ -113,45 +113,45 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      90                 }
      91             }
      92
-+    93   231x      private function start(): Condition
++    93   243x      private function start(): Condition
      94             {
-+    95   231x          $flight = new Condition();
-+    96   231x          $line = spl_object_id($flight);
-+    97   231x          $this->traces[$line] = new Trace();
-+    98   231x          $this->tasks[$line] = 0;
-+    99   231x          $this->led[$line] = false;
++    95   243x          $flight = new Condition();
++    96   243x          $line = spl_object_id($flight);
++    97   243x          $this->traces[$line] = new Trace();
++    98   243x          $this->tasks[$line] = 0;
++    99   243x          $this->led[$line] = false;
     100
-+   101   231x          return $flight;
++   101   243x          return $flight;
     102             }
     103
-+   104   227x      private function lead(string $key, Condition $flight, string $name, int $type): Outcome
++   104   239x      private function lead(string $key, Condition $flight, string $name, int $type): Outcome
     105             {
-+   106   227x          $line = spl_object_id($flight);
-+   107   227x          $this->led[$line] = true;
-+   108   227x          $outcome = null;
++   106   239x          $line = spl_object_id($flight);
++   107   239x          $this->led[$line] = true;
++   108   239x          $outcome = null;
     109
     110                 try {
-+   111   227x              $outcome = $this->follow($name, $type, $this->traces[$line]);
++   111   239x              $outcome = $this->follow($name, $type, $this->traces[$line]);
     112                 } finally {
-+   113   227x              if (!$outcome instanceof Outcome) {
++   113   239x              if (!$outcome instanceof Outcome) {
 +   114    28x                  $this->led[$line] = false;
     115                     }
     116                 }
     117
-+   118   211x          $this->outcomes[$line] = $outcome;
-+   119   211x          unset($this->flights[$key]);
-+   120   211x          $flight->wakeAll();
-+   121   211x          $this->cache?->put($outcome);
-+   122   207x          $this->reports->question($outcome);
++   118   223x          $this->outcomes[$line] = $outcome;
++   119   223x          unset($this->flights[$key]);
++   120   223x          $flight->wakeAll();
++   121   223x          $this->cache?->put($outcome);
++   122   219x          $this->reports->question($outcome);
     123
-+   124   205x          return $outcome;
++   124   217x          return $outcome;
     125             }
     126
-+   127   231x      private function leave(string $key, Condition $flight): void
++   127   243x      private function leave(string $key, Condition $flight): void
     128             {
-+   129   231x          $line = spl_object_id($flight);
++   129   243x          $line = spl_object_id($flight);
     130
-+   131   231x          if (--$this->tasks[$line] > 0) {
++   131   243x          if (--$this->tasks[$line] > 0) {
 +   132    20x              if (!$this->led[$line] && !isset($this->outcomes[$line])) {
 +   133     8x                  $flight->wake();
     134                     }
@@ -159,39 +159,39 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   136    20x              return;
     137                 }
     138
-+   139   231x          if (($this->flights[$key] ?? null) === $flight) {
++   139   243x          if (($this->flights[$key] ?? null) === $flight) {
 +   140    30x              unset($this->flights[$key]);
     141                 }
     142
-+   143   231x          unset($this->traces[$line], $this->tasks[$line], $this->led[$line], $this->outcomes[$line]);
++   143   243x          unset($this->traces[$line], $this->tasks[$line], $this->led[$line], $this->outcomes[$line]);
     144             }
     145
-+   146   227x      private function follow(string $name, int $type, Trace $trace): Outcome
++   146   239x      private function follow(string $name, int $type, Trace $trace): Outcome
     147             {
-+   148   227x          $asked = $name;
-+   149   227x          $seen = [strtolower($name) => true];
-+   150   227x          $steps = 0;
-+   151   227x          $chain = [];
++   148   239x          $asked = $name;
++   149   239x          $seen = [strtolower($name) => true];
++   150   239x          $steps = 0;
++   151   239x          $chain = [];
     152
-+   153   227x          while (true) {
-+   154   227x              $reply = $this->permits->hold(fn(): Reply => $this->client->ask($asked, $type, $trace));
-+   155   211x              $message = $reply->message;
++   153   239x          while (true) {
++   154   239x              $reply = $this->permits->hold(fn(): Reply => $this->client->ask($asked, $type, $trace));
++   155   223x              $message = $reply->message;
     156
-+   157   211x              if (!$message instanceof Message) {
-+   158    35x                  return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: $reply->failure, ttl: Lifetime::of(null, $reply->failure, []));
++   157   223x              if (!$message instanceof Message) {
++   158    47x                  return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, failure: $reply->failure, ttl: Lifetime::of(null, $reply->failure, []));
     159                     }
     160
-+   161   186x              if ($type === 5 || $type === 255) {
++   161   190x              if ($type === 5 || $type === 255) {
 +   162     8x                  $records = self::owned($message->answers, $asked, $type === 5 ? 5 : null);
 +   163     8x                  $ttl = Lifetime::of($message, null, $records);
     164
 +   165     8x                  return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, self::capped($records, $ttl), $message->rcode !== 3, ttl: $ttl);
     166                     }
     167
-+   168   178x              $at = $asked;
-+   169   178x              $records = self::owned($message->answers, $at, $type);
++   168   182x              $at = $asked;
++   169   182x              $records = self::owned($message->answers, $at, $type);
     170
-+   171   178x              while ($records === [] && ($alias = self::alias($message->answers, $at)) instanceof Cname) {
++   171   182x              while ($records === [] && ($alias = self::alias($message->answers, $at)) instanceof Cname) {
 +   172    32x                  if (++$steps > self::STEPS) {
 +   173     4x                      return self::failed($name, $type, $reply->server, $reply->seconds, $trace, Trace::CHAIN);
     174                         }
@@ -207,10 +207,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   184    30x                  $records = self::owned($message->answers, $at, $type);
     185                     }
     186
-+   187   174x              if ($records !== [] || $at === $asked || $message->rcode !== 0 || self::zone($message->authority, $at)) {
-+   188   168x                  $ttl = Lifetime::of($message, null, [...$chain, ...$records]);
++   187   178x              if ($records !== [] || $at === $asked || $message->rcode !== 0 || self::zone($message->authority, $at)) {
++   188   172x                  $ttl = Lifetime::of($message, null, [...$chain, ...$records]);
     189
-+   190   168x                  return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, self::capped($records, $ttl), $message->rcode !== 3, ttl: $ttl);
++   190   172x                  return new Outcome($name, $type, Source::Server, $reply->server, $reply->seconds, self::capped($records, $ttl), $message->rcode !== 3, ttl: $ttl);
     191                     }
     192
 +   193    14x              $asked = $at;
@@ -221,32 +221,32 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     198              * @param list<RecordInterface> $answers
     199              * @return list<RecordInterface>
     200              */
-+   201   186x      private static function owned(array $answers, string $name, ?int $type): array
++   201   190x      private static function owned(array $answers, string $name, ?int $type): array
     202             {
-+   203   186x          $owned = [];
++   203   190x          $owned = [];
     204
-+   205   186x          foreach ($answers as $record) {
-+   206   152x              if (($type === null || $record->type === $type) && Names::same($record->name, $name)) {
-+   207   132x                  $owned[] = $record;
++   205   190x          foreach ($answers as $record) {
++   206   156x              if (($type === null || $record->type === $type) && Names::same($record->name, $name)) {
++   207   136x                  $owned[] = $record;
     208                     }
     209                 }
     210
-+   211   186x          return $owned;
++   211   190x          return $owned;
     212             }
     213
     214             /**
     215              * @param list<RecordInterface> $records
     216              * @return list<RecordInterface>
     217              */
-+   218   176x      private static function capped(array $records, int $ttl): array
++   218   180x      private static function capped(array $records, int $ttl): array
     219             {
-+   220   176x          foreach ($records as $at => $record) {
-+   221   132x              if ($record->ttl > $ttl) {
++   220   180x          foreach ($records as $at => $record) {
++   221   136x              if ($record->ttl > $ttl) {
 +   222    10x                  $records[$at] = Records::from($record->name, $record->type, $ttl, $record->data);
     223                     }
     224                 }
     225
-+   226   176x          return $records;
++   226   180x          return $records;
     227             }
     228
     229             /** @param list<RecordInterface> $answers */

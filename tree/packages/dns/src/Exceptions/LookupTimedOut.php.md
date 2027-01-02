@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 7 of 7.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/dns/src/Exceptions/LookupTimedOut.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Exceptions/LookupTimedOut.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -37,19 +37,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      14             /**
      15              * @param list<array{server: string, outcome: string}> $tries
      16              */
-+    17    51x      public function __construct(
++    17    53x      public function __construct(
      18                 public readonly string $name,
      19                 public readonly int $type,
      20                 public readonly float $seconds,
      21                 public readonly array $tries,
      22             ) {
-+    23    51x          parent::__construct(sprintf(
-+    24    51x              'No answer arrived for %s (type %s) within %s seconds: %s. Check that the servers are reachable, or allow more time.',
-+    25    51x              Text::shown($name),
-+    26    51x              Type::tryFrom($type)->name ?? (string) $type,
-+    27    51x              $seconds,
-+    28    51x              $tries === [] ? 'no server was tried' : implode('; ', array_map(static fn(array $try): string => Text::shown($try['server'] . ': ' . $try['outcome']), $tries)),
-+    29    51x          ));
++    23    53x          parent::__construct(sprintf(
++    24    53x              'No answer arrived for %s (type %s) within %s seconds: %s. Check that the servers are reachable, or allow more time.',
++    25    53x              Text::shown($name),
++    26    53x              Type::tryFrom($type)->name ?? (string) $type,
++    27    53x              $seconds,
++    28    53x              $tries === [] ? 'no server was tried' : implode('; ', array_map(static fn(array $try): string => Text::shown($try['server'] . ': ' . $try['outcome']), $tries)),
++    29    53x          ));
      30             }
      31         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 94 of 94.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Io/Dial.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Io/Dial.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -54,7 +54,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      31             private const string NUMBER = '/\A(?:[0-9]+|0[xX][0-9A-Fa-f]*)\z/';
      32
      33             /** @param non-empty-list<string>|null $literal */
-+    34   810x      private function __construct(
++    34   811x      private function __construct(
      35                 public string $host,
      36                 public int $port,
      37                 public Deadline $deadline,
@@ -62,7 +62,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      39                 private float $connectTimeout,
      40                 private bool $byRequest,
      41                 private ?array $literal,
-+    42   810x      ) {}
++    42   811x      ) {}
      43
      44             /** @param list<string> $alpn */
 +    45   652x      public static function tcp(UriInterface $uri, Tls $tls, array $alpn, ResolverInterface $resolver, float $connectTimeout, Deadline $deadline): Connection
@@ -73,37 +73,37 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    50   597x          return $dial->connect($dial->addresses($resolver), $client);
      51             }
      52
-+    53   868x      public static function to(UriInterface $uri, float $connectTimeout, Deadline $deadline): self
++    53   869x      public static function to(UriInterface $uri, float $connectTimeout, Deadline $deadline): self
      54             {
-+    55   868x          $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
-+    56   868x          $secure = strtolower($uri->getScheme()) === 'https';
-+    57   868x          $port = $uri->getPort() ?? ($secure ? 443 : 80);
-+    58   868x          $bare = Host::bare($uri->getHost());
++    55   869x          $connectDeadline = $deadline->earlier(Deadline::in($connectTimeout));
++    56   869x          $secure = strtolower($uri->getScheme()) === 'https';
++    57   869x          $port = $uri->getPort() ?? ($secure ? 443 : 80);
++    58   869x          $bare = Host::bare($uri->getHost());
      59
-+    60   839x          if ($port < 1 || $port > 65_535) {
++    60   840x          if ($port < 1 || $port > 65_535) {
 +    61     6x              throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d: a port must be between 1 and 65535', Quote::text($bare), $port));
      62                 }
      63
-+    64   834x          $address = Host::address($bare);
++    64   835x          $address = Host::address($bare);
      65
-+    66   834x          if (!$address) {
++    66   835x          if (!$address) {
 +    67   126x              self::refuse($bare);
      68                 }
      69
-+    70   810x          return new self($bare, $port, $connectDeadline, $secure, $connectTimeout, $connectDeadline === $deadline, $address ? [$bare] : null);
++    70   811x          return new self($bare, $port, $connectDeadline, $secure, $connectTimeout, $connectDeadline === $deadline, $address ? [$bare] : null);
      71             }
      72
      73             /** @param list<string> $alpn */
-+    74   633x      public function client(Tls $tls, array $alpn): ?TlsClient
++    74   634x      public function client(Tls $tls, array $alpn): ?TlsClient
      75             {
-+    76   633x          return $this->secure ? TlsClients::of($tls, $this->host, $alpn) : null;
++    76   634x          return $this->secure ? TlsClients::of($tls, $this->host, $alpn) : null;
      77             }
      78
      79             /** @return non-empty-list<string> */
-+    80   808x      public function addresses(ResolverInterface $resolver): array
++    80   809x      public function addresses(ResolverInterface $resolver): array
      81             {
-+    82   808x          if ($this->literal !== null) {
-+    83   715x              return $this->literal;
++    82   809x          if ($this->literal !== null) {
++    83   716x              return $this->literal;
      84                 }
      85
 +    86    99x          $left = $this->deadline->remaining();
@@ -132,21 +132,21 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     109             }
     110
     111             /** @param non-empty-list<string> $addresses */
-+   112   744x      private function left(array $addresses): float
++   112   745x      private function left(array $addresses): float
     113             {
-+   114   744x          $left = $this->deadline->remaining();
++   114   745x          $left = $this->deadline->remaining();
     115
-+   116   744x          if ($left <= 0.0) {
++   116   745x          if ($left <= 0.0) {
 +   117     6x              throw new Failure(NetworkFailure::Connect, sprintf('no connection to %s on port %d (%s) was tried: %s', Quote::text($this->host), $this->port, Quote::list($addresses), $this->noTime()));
     118                 }
     119
-+   120   740x          return $left;
++   120   741x          return $left;
     121             }
     122
     123             /** @param non-empty-list<string> $addresses */
-+   124   189x      public function ensureTimeLeft(array $addresses): float
++   124   190x      public function ensureTimeLeft(array $addresses): float
     125             {
-+   126   189x          return $this->left($addresses);
++   126   190x          return $this->left($addresses);
     127             }
     128
 +   129     9x      public function afterLookup(float $left): string
@@ -159,14 +159,14 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     136             }
     137
     138             /** @param non-empty-list<string> $addresses */
-+   139   593x      public function connect(array $addresses, ?TlsClient $client): Connection
++   139   594x      public function connect(array $addresses, ?TlsClient $client): Connection
     140             {
-+   141   593x          $left = $this->left($addresses);
-+   142   589x          $host = Quote::text($this->host);
-+   143   589x          $port = $this->port;
++   141   594x          $left = $this->left($addresses);
++   142   590x          $host = Quote::text($this->host);
++   143   590x          $port = $this->port;
     144
     145                 try {
-+   146   589x              return Tcp::connect($addresses, $port, $client, timeout: $left);
++   146   590x              return Tcp::connect($addresses, $port, $client, timeout: $left);
 +   147    61x          } catch (ConnectFailed $error) {
 +   148    30x              throw new Failure(NetworkFailure::Connect, sprintf('cannot connect to %s on port %d (%s). Check that a server listens there and that the address is reachable', $host, $port, self::answers($error->answers)), previous: $error);
 +   149    31x          } catch (TimedOut $error) {
@@ -174,7 +174,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   151     8x                  ? new Failure(NetworkFailure::Tls, sprintf('the TLS handshake with %s did not finish: %s, or check that the server speaks TLS on port %d', $host, $this->within($left), $port), previous: $error)
 +   152    14x                  : new Failure(NetworkFailure::Connect, sprintf('the connection to %s on port %d did not open: %s, or check that the address is reachable and that no firewall drops the connection (%s)', $host, $port, $this->within($left), self::answers($error->answers)), previous: $error);
 +   153    18x          } catch (DescriptorLimit $error) {
-+   154     3x              throw new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. PHP 8.6 lifts this limit; on PHP 8.5, keep fewer files and sockets open', $error->limit), previous: $error);
++   154     3x              throw new Failure(NetworkFailure::Connect, sprintf('the socket has descriptor %d or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, or run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows)', $error->limit), previous: $error);
 +   155    15x          } catch (TlsFailed $error) {
 +   156     5x              throw new Failure(NetworkFailure::Tls, $error->legacy
 +   157     1x                  ? sprintf('the TLS handshake with %s failed (%s). The server ended it with a handshake failure, so it may offer only older TLS 1.2 suites: upgrade the server if you can, or pass tls: new Tls(legacy: true)', $host, $error->reason)

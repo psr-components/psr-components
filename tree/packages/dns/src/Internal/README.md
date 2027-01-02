@@ -2,13 +2,13 @@
 
 # `packages/dns/src/Internal/`
 
-**100.0%** covered: 1,451 of 1,451.
+**100.0%** covered: 1,455 of 1,455.
 
 | Name | Coverage | Bar | Covered | Total | Uncovered |
 | :--- | ---: | :--- | ---: | ---: | ---: |
 | [Arpa.php](Arpa.php.md) | 100.0% | ██████████ | 6 | 6 | 0 |
 | [Cache.php](Cache.php.md) | 100.0% | ██████████ | 113 | 113 | 0 |
-| [Client.php](Client.php.md) | 100.0% | ██████████ | 89 | 89 | 0 |
+| [Client.php](Client.php.md) | 100.0% | ██████████ | 92 | 92 | 0 |
 | [Config.php](Config.php.md) | 100.0% | ██████████ | 68 | 68 | 0 |
 | [Decoder.php](Decoder.php.md) | 100.0% | ██████████ | 51 | 51 | 0 |
 | [Encoder.php](Encoder.php.md) | 100.0% | ██████████ | 8 | 8 | 0 |
@@ -16,7 +16,7 @@
 | [Fields.php](Fields.php.md) | 100.0% | ██████████ | 25 | 25 | 0 |
 | [Hosts.php](Hosts.php.md) | 100.0% | ██████████ | 20 | 20 | 0 |
 | [Idn.php](Idn.php.md) | 100.0% | ██████████ | 7 | 7 | 0 |
-| [Lifetime.php](Lifetime.php.md) | 100.0% | ██████████ | 17 | 17 | 0 |
+| [Lifetime.php](Lifetime.php.md) | 100.0% | ██████████ | 18 | 18 | 0 |
 | [Lost.php](Lost.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Malformed.php](Malformed.php.md) | 100.0% | ██████████ | 1 | 1 | 0 |
 | [Mdns.php](Mdns.php.md) | 100.0% | ██████████ | 116 | 116 | 0 |

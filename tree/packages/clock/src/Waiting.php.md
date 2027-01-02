@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 19 of 19.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/clock/src/Waiting.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/clock/src/Waiting.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -38,15 +38,15 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      21              * @param Closure(): T $task
      22              * @return T
      23              */
-+    24  3568x      public static function within(Scheduler $scheduler, Closure $task): mixed
++    24  3798x      public static function within(Scheduler $scheduler, Closure $task): mixed
      25             {
-+    26  3568x          $previous = self::$current;
-+    27  3568x          self::$current = $scheduler;
++    26  3798x          $previous = self::$current;
++    27  3798x          self::$current = $scheduler;
      28
      29                 try {
-+    30  3568x              return $task();
++    30  3798x              return $task();
      31                 } finally {
-+    32  3568x              self::$current = $previous;
++    32  3798x              self::$current = $previous;
      33                 }
      34             }
      35

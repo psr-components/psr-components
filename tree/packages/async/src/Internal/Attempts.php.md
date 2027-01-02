@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 51 of 51.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Internal/Attempts.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Internal/Attempts.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -58,10 +58,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      34              * @param non-empty-list<Endpoint> $to
      35              * @return Socket|array<string, ?string>
      36              */
-+    37  1118x      public static function race(Operations $via, array $to, ?int $until, int $stagger = self::STAGGER): Socket|array
++    37  1119x      public static function race(Operations $via, array $to, ?int $until, int $stagger = self::STAGGER): Socket|array
      38             {
-+    39  1118x          if (count($to) === 1) {
-+    40  1046x              return $via->connect(self::strand(), $to[0], $until) ?? [$to[0]->address => null];
++    39  1119x          if (count($to) === 1) {
++    40  1047x              return $via->connect(self::strand(), $to[0], $until) ?? [$to[0]->address => null];
      41                 }
      42
 +    43    75x          $attempts = new self($via, $to);
@@ -87,9 +87,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    63    71x          return $attempts->outcome();
      64             }
      65
-+    66  1118x      private static function strand(): Strand
++    66  1119x      private static function strand(): Strand
      67             {
-+    68  1118x          return Loop::strand() ?? throw new LogicException('Only a running task can connect; call Tcp::connect() from inside Runtime::run().');
++    68  1119x          return Loop::strand() ?? throw new LogicException('Only a running task can connect; call Tcp::connect() from inside Runtime::run().');
      69             }
      70
 +    71    69x      private function stagger(Scope $scope, ?int $until, int $stagger): void

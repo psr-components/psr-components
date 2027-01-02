@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 107 of 107.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Names.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Names.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -35,10 +35,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      12             private const string UNPRINTED = '/[^\x21-\x2d\x2f-\x5b\x5d-\x7e]/';
      13
      14             /** @psalm-taint-escape unserialize */
-+    15  1021x      public static function ascii(string $name): string
++    15  1037x      public static function ascii(string $name): string
      16             {
-+    17  1021x          if (preg_match('/\A(?:[A-Za-z0-9_-]{1,63}\.)*[A-Za-z0-9_-]{1,63}\.?\z/', $name) === 1 && \strlen(rtrim($name, '.')) <= 253) {
-+    18   732x              return str_ends_with($name, '.') ? substr($name, 0, -1) : $name;
++    17  1037x          if (preg_match('/\A(?:[A-Za-z0-9_-]{1,63}\.)*[A-Za-z0-9_-]{1,63}\.?\z/', $name) === 1 && \strlen(rtrim($name, '.')) <= 253) {
++    18   748x              return str_ends_with($name, '.') ? substr($name, 0, -1) : $name;
      19                 }
      20
 +    21   308x          if ($name === '') {
@@ -81,59 +81,59 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      58                 }
      59             }
      60
-+    61   698x      public static function wire(string $name): string
++    61   720x      public static function wire(string $name): string
      62             {
-+    63   698x          if ($name === '.') {
++    63   720x          if ($name === '.') {
 +    64    61x              return "\x00";
      65                 }
      66
-+    67   643x          $labels = str_contains($name, '\\') ? self::unescape($name) : explode('.', $name);
-+    68   641x          $wire = '';
++    67   665x          $labels = str_contains($name, '\\') ? self::unescape($name) : explode('.', $name);
++    68   663x          $wire = '';
      69
-+    70   641x          foreach ($labels as $label) {
-+    71   641x              $length = \strlen($label);
++    70   663x          foreach ($labels as $label) {
++    71   663x              $length = \strlen($label);
      72
-+    73   641x              if ($length === 0) {
++    73   663x              if ($length === 0) {
 +    74    13x                  throw new InvalidName($name, 'has an empty label');
      75                     }
      76
-+    77   641x              if ($length > 63) {
++    77   663x              if ($length > 63) {
 +    78     4x                  throw new InvalidName($name, 'has a label longer than 63 bytes');
      79                     }
      80
-+    81   639x              $wire .= \chr($length) . $label;
++    81   661x              $wire .= \chr($length) . $label;
      82                 }
      83
-+    84   632x          if (\strlen($wire) > 254) {
++    84   654x          if (\strlen($wire) > 254) {
 +    85     1x              throw new InvalidName($name, 'is longer than 255 bytes on the wire');
      86                 }
      87
-+    88   631x          return $wire . "\x00";
++    88   653x          return $wire . "\x00";
      89             }
      90
      91             /** @return array{string, int} */
-+    92   763x      public static function read(string $message, int $offset): array
++    92   781x      public static function read(string $message, int $offset): array
      93             {
-+    94   763x          $end = \strlen($message);
-+    95   763x          $floor = $offset;
-+    96   763x          $at = $offset;
-+    97   763x          $after = null;
-+    98   763x          $pointers = 0;
-+    99   763x          $wire = 1;
-+   100   763x          $labels = [];
++    94   781x          $end = \strlen($message);
++    95   781x          $floor = $offset;
++    96   781x          $at = $offset;
++    97   781x          $after = null;
++    98   781x          $pointers = 0;
++    99   781x          $wire = 1;
++   100   781x          $labels = [];
     101
-+   102   763x          while (true) {
-+   103   763x              if ($at >= $end) {
++   102   781x          while (true) {
++   103   781x              if ($at >= $end) {
 +   104    35x                  throw new Malformed('a name runs past the end of the message');
     105                     }
     106
-+   107   751x              $length = \ord($message[$at]);
++   107   769x              $length = \ord($message[$at]);
     108
-+   109   751x              if ($length === 0) {
-+   110   722x                  return [$labels === [] ? '.' : implode('.', $labels), $after ?? $at + 1];
++   109   769x              if ($length === 0) {
++   110   740x                  return [$labels === [] ? '.' : implode('.', $labels), $after ?? $at + 1];
     111                     }
     112
-+   113   708x              if ($length >= 0xc0) {
++   113   726x              if ($length >= 0xc0) {
 +   114    39x                  if ($at + 1 >= $end) {
 +   115     4x                      throw new Malformed('a compression pointer is cut off at the end of the message');
     116                         }
@@ -155,28 +155,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   132    26x                  continue;
     133                     }
     134
-+   135   695x              if ($length > 63) {
++   135   713x              if ($length > 63) {
 +   136     3x                  throw new Malformed('a label has a reserved type');
     137                     }
     138
-+   139   693x              if ($at + 1 + $length > $end) {
++   139   711x              if ($at + 1 + $length > $end) {
 +   140     3x                  throw new Malformed('a label runs past the end of the message');
     141                     }
     142
-+   143   692x              $wire += 1 + $length;
++   143   710x              $wire += 1 + $length;
     144
-+   145   692x              if ($wire > 255) {
++   145   710x              if ($wire > 255) {
 +   146     3x                  throw new Malformed('a name is longer than 255 bytes');
     147                     }
     148
-+   149   692x              $labels[] = self::escape(substr($message, $at + 1, $length));
-+   150   692x              $at += 1 + $length;
++   149   710x              $labels[] = self::escape(substr($message, $at + 1, $length));
++   150   710x              $at += 1 + $length;
     151                 }
     152             }
     153
-+   154   274x      public static function same(string $one, string $other): bool
++   154   286x      public static function same(string $one, string $other): bool
     155             {
-+   156   274x          return strcasecmp($one, $other) === 0;
++   156   286x          return strcasecmp($one, $other) === 0;
     157             }
     158
 +   159   465x      private static function fault(string $name): ?string
@@ -202,10 +202,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   179   226x          return null;
     180             }
     181
-+   182   692x      private static function escape(string $label): string
++   182   710x      private static function escape(string $label): string
     183             {
-+   184   692x          if (preg_match(self::UNPRINTED, $label) !== 1) {
-+   185   690x              return $label;
++   184   710x          if (preg_match(self::UNPRINTED, $label) !== 1) {
++   185   708x              return $label;
     186                 }
     187
 +   188    14x          return (string) preg_replace_callback(

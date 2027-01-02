@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 9 of 9.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/TlsClients.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/TlsClients.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -41,28 +41,28 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      18             /**
      19              * @param list<string> $alpn
      20              */
-+    21   167x      public static function of(Tls $tls, string $host, array $alpn): TlsClient
++    21   168x      public static function of(Tls $tls, string $host, array $alpn): TlsClient
      22             {
-+    23   167x          $bare = Host::bare($host);
-+    24   162x          $name = inet_pton(self::unzoned($bare)) === false ? $bare : null;
++    23   168x          $bare = Host::bare($host);
++    24   163x          $name = inet_pton(self::unzoned($bare)) === false ? $bare : null;
      25
      26                 try {
-+    27   162x              return $tls->verify
-+    28   150x                  ? new TlsClient($name, $alpn, $tls->caFile, $tls->caPath, $tls->legacy)
-+    29   154x                  : TlsClient::insecure($name, $alpn, $tls->legacy);
++    27   163x              return $tls->verify
++    28   151x                  ? new TlsClient($name, $alpn, $tls->caFile, $tls->caPath, $tls->legacy)
++    29   155x                  : TlsClient::insecure($name, $alpn, $tls->legacy);
 +    30     8x          } catch (InvalidOption $error) {
 +    31     8x              throw new Failure(NetworkFailure::Resolve, sprintf('%s is not a host name a certificate can be checked against: use letters, digits, hyphens, dots and underscores, up to 253 bytes', Quote::text($host)), previous: $error);
      32                 }
      33             }
      34
-+    35   192x      public static function certificateHost(string $host): string
++    35   193x      public static function certificateHost(string $host): string
      36             {
-+    37   192x          return self::unzoned(Host::bare($host));
++    37   193x          return self::unzoned(Host::bare($host));
      38             }
      39
-+    40   306x      private static function unzoned(string $bare): string
++    40   307x      private static function unzoned(string $bare): string
      41             {
-+    42   306x          return str_contains($bare, ':') ? explode('%', $bare, 2)[0] : $bare;
++    42   307x          return str_contains($bare, ':') ? explode('%', $bare, 2)[0] : $bare;
      43             }
      44         }
 ```

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 121 of 121.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Net/Connection.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Net/Connection.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -49,10 +49,10 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      25             }
      26
      27             /** @internal */
-+    28  1912x      public function __construct(private readonly Socket $socket)
++    28  1913x      public function __construct(private readonly Socket $socket)
      29             {
-+    30  1912x          $this->local = $socket->local;
-+    31  1912x          $this->remote = (string) $socket->remote;
++    30  1913x          $this->local = $socket->local;
++    31  1913x          $this->remote = (string) $socket->remote;
      32             }
      33
 +    34  1529x      public function read(int $limit = 65_536, float|int|null $timeout = null): ?string
@@ -145,7 +145,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     121                     }
     122                 } finally {
 +   123   963x              if ($offset > 0 && $offset < $length) {
-+   124    70x                  $socket->cut = true;
++   124    72x                  $socket->cut = true;
     125                     }
     126
 +   127   963x              $socket->narrowed = false;
@@ -230,29 +230,29 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     206             }
     207
     208             /** @internal */
-+   209   449x      public function handshake(Strand $strand, TlsClient|TlsServer $tls, ?int $until, float|int|null $timeout): void
++   209   450x      public function handshake(Strand $strand, TlsClient|TlsServer $tls, ?int $until, float|int|null $timeout): void
     210             {
-+   211   449x          $socket = $this->socket;
-+   212   449x          $held = 0;
-+   213   449x          $info = null;
++   211   450x          $socket = $this->socket;
++   212   450x          $held = 0;
++   213   450x          $info = null;
     214
     215                 try {
-+   216   449x              if ($socket->begin($strand, false, $until)) {
-+   217   449x                  $held = 1;
++   216   450x              if ($socket->begin($strand, false, $until)) {
++   217   450x                  $held = 1;
     218
-+   219   449x                  if ($socket->begin($strand, true, $until)) {
-+   220   449x                      $held = 2;
++   219   450x                  if ($socket->begin($strand, true, $until)) {
++   220   450x                      $held = 2;
     221
-+   222   449x                      if ($socket->tls instanceof TlsInfo) {
++   222   450x                      if ($socket->tls instanceof TlsInfo) {
 +   223     2x                          throw new InvalidOption('tls', 'is already in effect on this connection; secure a connection once, right after it opens or when its protocol upgrades');
     224                             }
     225
-+   226   449x                      if ($socket->owed !== '') {
++   226   450x                      if ($socket->owed !== '') {
 +   227     2x                          throw new InvalidOption('tls', sprintf('cannot start while the %d bytes the last writeSome() left uncounted on this connection are still owed; finish the short write first by offering the unwritten remainder, then secure the connection', strlen($socket->owed)));
     228                             }
     229
-+   230   447x                      $socket->tls = $socket->via->handshake($strand, $socket, $tls, $until);
-+   231   338x                      $info = $socket->tls;
++   230   448x                      $socket->tls = $socket->via->handshake($strand, $socket, $tls, $until);
++   231   339x                      $info = $socket->tls;
     232                         }
     233                     }
 +   234   155x          } catch (InvalidOption|MissingExtension $refused) {
@@ -262,16 +262,16 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
     238
 +   239   134x              throw $failed;
     240                 } finally {
-+   241   449x              if ($held === 2) {
-+   242   449x                  $socket->end(true);
++   241   450x              if ($held === 2) {
++   242   450x                  $socket->end(true);
     243                     }
     244
-+   245   449x              if ($held > 0) {
-+   246   449x                  $socket->end(false);
++   245   450x              if ($held > 0) {
++   246   450x                  $socket->end(false);
     247                     }
     248                 }
     249
-+   250   338x          if (!$info instanceof TlsInfo) {
++   250   339x          if (!$info instanceof TlsInfo) {
 +   251    26x              $socket->close();
     252
 +   253    26x              throw new TimedOut((float) $timeout, 'handshake');

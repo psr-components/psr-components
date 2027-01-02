@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 68 of 68.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/dns/src/Internal/Stub.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/dns/src/Internal/Stub.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -44,7 +44,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      20              * @param Closure(): Config $config
      21              * @param (Closure(): Hosts)|null $hosts
      22              */
-+    23   238x      public function __construct(private Closure $config, private ?Closure $hosts, private Questions $questions, private Reports $reports) {}
++    23   250x      public function __construct(private Closure $config, private ?Closure $hosts, private Questions $questions, private Reports $reports) {}
      24
      25             #[Override]
 +    26   116x      public function addresses(string $name, Trace $trace): array
@@ -81,9 +81,9 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      57             }
      58
      59             #[Override]
-+    60    82x      public function records(string $name, int $type, Trace $trace): Outcome
++    60    94x      public function records(string $name, int $type, Trace $trace): Outcome
      61             {
-+    62    82x          if (self::under($name, 'localhost')) {
++    62    94x          if (self::under($name, 'localhost')) {
 +    63    14x              return new Outcome($name, $type, null, records: match ($type) {
 +    64    12x                  1 => [A::of($name, '127.0.0.1', 0)],
 +    65    10x                  28 => [Aaaa::of($name, '::1', 0)],
@@ -91,11 +91,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    67    14x              }, exists: true);
      68                 }
      69
-+    70    68x          if (self::under($name, 'invalid')) {
++    70    80x          if (self::under($name, 'invalid')) {
 +    71     8x              return new Outcome($name, $type, null, exists: false);
      72                 }
      73
-+    74    60x          return $this->questions->ask($name, $type, $trace);
++    74    72x          return $this->questions->ask($name, $type, $trace);
      75             }
      76
      77             #[Override]
@@ -196,11 +196,11 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +   172    24x          return $outcome->records !== [] || $outcome->failure instanceof Throwable;
     173             }
     174
-+   175   165x      private static function under(string $name, string $zone): bool
++   175   177x      private static function under(string $name, string $zone): bool
     176             {
-+   177   165x          $lower = strtolower($name);
++   177   177x          $lower = strtolower($name);
     178
-+   179   165x          return $lower === $zone || str_ends_with($lower, '.' . $zone);
++   179   177x          return $lower === $zone || str_ends_with($lower, '.' . $zone);
     180             }
     181         }
 ```

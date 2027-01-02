@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 28 of 28.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/Failures.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Quic/Failures.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -80,19 +80,19 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      53             }
      54
      55             /** @param (Closure(int): string)|null $applicationError */
-+    56   127x      public static function closed(int $code, string $reason, ?Closure $applicationError = null): Failure
++    56   133x      public static function closed(int $code, string $reason, ?Closure $applicationError = null): Failure
      57             {
-+    58   127x          return new Failure(NetworkFailure::Closed, sprintf('this client closed the QUIC connection with %s: %s. Open a new connection to send more requests.', self::code(true, $code, $applicationError), self::reason($reason)));
++    58   133x          return new Failure(NetworkFailure::Closed, sprintf('this client closed the QUIC connection with %s: %s. Open a new connection to send more requests.', self::code(true, $code, $applicationError), self::reason($reason)));
      59             }
      60
-+    61    17x      public static function socketClosed(): Failure
++    61    22x      public static function socketClosed(): Failure
      62             {
-+    63    17x          return new Failure(NetworkFailure::Closed, 'the UDP socket of this QUIC connection was closed from outside the connection. Open a new connection to send more requests.');
++    63    22x          return new Failure(NetworkFailure::Closed, 'the UDP socket of this QUIC connection was closed from outside the connection. Open a new connection to send more requests.');
      64             }
      65
-+    66     3x      public static function descriptorLimit(): Failure
++    66     6x      public static function descriptorLimit(): Failure
      67             {
-+    68     3x          return new Failure(NetworkFailure::Connect, 'the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch, and the PHP QUIC transport checks its socket with stream_select() on every PHP version. Keep fewer files and sockets open, or set http3: Http3::Off');
++    68     6x          return new Failure(NetworkFailure::Connect, 'the UDP socket of this QUIC connection has descriptor 1024 or higher, which is beyond what stream_select() can watch. Keep fewer files and sockets open, run where the runtime waits with Io\\Poll (PHP 8.6 or later, except on Windows), or set http3: Http3::Off');
      69             }
      70
 +    71    33x      public static function idle(int $nanoseconds, bool $replied): Failure
@@ -118,34 +118,34 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    91    24x          return new Failure(NetworkFailure::Closed, 'the network reported the server unreachable over UDP and nothing arrived from it through two retransmission timeouts, for example because the server stopped. Retry the request on a new connection.');
      92             }
      93
-+    94    44x      public static function refused(int $port, string $address): Failure
++    94    51x      public static function refused(int $port, string $address): Failure
      95             {
-+    96    44x          return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d at %s; set http3: Http3::Off if UDP is blocked', $port, $address));
++    96    51x          return new Failure(NetworkFailure::Connect, sprintf('nothing answered on UDP port %d at %s; set http3: Http3::Off if UDP is blocked', $port, $address));
      97             }
      98
-+    99   538x      public static function undialable(string $address, int $port): ?Failure
++    99   577x      public static function undialable(string $address, int $port): ?Failure
     100             {
-+   101   538x          if (!Host::address($address)) {
-+   102    13x              return new Failure(NetworkFailure::Connect, sprintf('a QUIC transport connects to an IP address, written without brackets and with an optional zone after %% on IPv6, and was handed "%s": resolve a host name before handing it over', addcslashes($address, "\0..\37\177")));
++   101   577x          if (!Host::address($address)) {
++   102    14x              return new Failure(NetworkFailure::Connect, sprintf('a QUIC transport connects to an IP address, written without brackets and with an optional zone after %% on IPv6, and was handed "%s": resolve a host name before handing it over', addcslashes($address, "\0..\37\177")));
     103                 }
     104
-+   105   525x          return $port < 1 || $port > 65_535 ? self::dial($address, $port, 'a port must be between 1 and 65535') : null;
++   105   563x          return $port < 1 || $port > 65_535 ? self::dial($address, $port, 'a port must be between 1 and 65535') : null;
     106             }
     107
-+   108    21x      public static function dial(string $host, int $port, string $detail): Failure
++   108    29x      public static function dial(string $host, int $port, string $detail): Failure
     109             {
-+   110    21x          return new Failure(NetworkFailure::Connect, sprintf('Unable to connect to udp://%s:%d (%s)', $host, $port, $detail));
++   110    29x          return new Failure(NetworkFailure::Connect, sprintf('Unable to connect to udp://%s:%d (%s)', $host, $port, $detail));
     111             }
     112
     113             /** @param (Closure(int): string)|null $applicationError */
-+   114   172x      private static function code(bool $application, int $code, ?Closure $applicationError): string
++   114   178x      private static function code(bool $application, int $code, ?Closure $applicationError): string
     115             {
-+   116   172x          return $application ? ($applicationError instanceof Closure ? $applicationError($code) : sprintf('application error 0x%x', $code)) : sprintf('%s (0x%x)', self::name($code), $code);
++   116   178x          return $application ? ($applicationError instanceof Closure ? $applicationError($code) : sprintf('application error 0x%x', $code)) : sprintf('%s (0x%x)', self::name($code), $code);
     117             }
     118
-+   119   171x      private static function reason(string $reason): string
++   119   177x      private static function reason(string $reason): string
     120             {
-+   121   171x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
++   121   177x          return $reason === '' ? 'no reason given' : addcslashes(substr($reason, 0, self::MAX_REASON_LENGTH), "\0..\37\177");
     122             }
     123
 +   124    44x      private static function name(int $code): string

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 21 of 21.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/http-client/src/Internal/Quic/VarInt.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/http-client/src/Internal/Quic/VarInt.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -36,24 +36,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      13         {
      14             public const int MAX = 4_611_686_018_427_387_903;
      15
-+    16   773x      public static function encode(int $value): string
++    16   788x      public static function encode(int $value): string
      17             {
-+    18   773x          return match (self::length($value)) {
-+    19   750x              1 => chr($value & 0xff),
-+    20   689x              2 => pack('n', 0x4000 | $value),
-+    21   676x              4 => pack('N', 0x80000000 | $value),
-+    22   770x              default => pack('J', $value | (3 << 62)),
++    18   788x          return match (self::length($value)) {
++    19   765x              1 => chr($value & 0xff),
++    20   702x              2 => pack('n', 0x4000 | $value),
++    21   691x              4 => pack('N', 0x80000000 | $value),
++    22   785x              default => pack('J', $value | (3 << 62)),
      23                 };
      24             }
      25
-+    26   847x      public static function length(int $value): int
++    26   862x      public static function length(int $value): int
      27             {
      28                 return match (true) {
-+    29   847x              $value < 0, $value > self::MAX => throw new LogicException(sprintf('%d cannot be a QUIC variable-length integer; keep it between 0 and 2^62 - 1.', $value)),
-+    30   844x              $value < 0x40 => 1,
-+    31   727x              $value < 0x4000 => 2,
-+    32   690x              $value < 0x40000000 => 4,
-+    33   844x              default => 8,
++    29   862x              $value < 0, $value > self::MAX => throw new LogicException(sprintf('%d cannot be a QUIC variable-length integer; keep it between 0 and 2^62 - 1.', $value)),
++    30   859x              $value < 0x40 => 1,
++    31   742x              $value < 0x4000 => 2,
++    32   705x              $value < 0x40000000 => 4,
++    33   859x              default => 8,
      34                 };
      35             }
      36
@@ -73,7 +73,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
 +    50   336x          $value = $first & 0x3f;
      51
 +    52   336x          for ($i = 1; $i < $length; ++$i) {
-+    53   292x              $value = ($value << 8) | ord($bytes[$offset + $i]);
++    53   291x              $value = ($value << 8) | ord($bytes[$offset + $i]);
      54                 }
      55
 +    56   336x          $offset += $length;

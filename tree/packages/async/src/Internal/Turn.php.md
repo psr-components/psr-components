@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 1 of 1.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/ffb040d1f0ddb4e27872958de48d54a7c5d1d014/packages/async/src/Internal/Turn.php) at `ffb040d`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Internal/Turn.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -30,7 +30,7 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
       7         /** @internal */
       8         final class Turn extends Waiter
       9         {
-+    10   116x      public function __construct(public readonly Strand $strand) {}
++    10   122x      public function __construct(public readonly Strand $strand) {}
      11         }
 ```
 

@@ -4,7 +4,7 @@
 
 **100.0%** of lines covered: 27 of 27.
 
-[View on GitHub](https://github.com/psr-components/psr-components/blob/7d2aeea9d0415740082729ba6f8c8c3a41329ea3/packages/async/src/Net/Tcp.php) at `7d2aeea`
+[View on GitHub](https://github.com/psr-components/psr-components/blob/b4c370c2e950064491f6b4318d9c760989bbea7a/packages/async/src/Net/Tcp.php) at `b4c370c`
 
 ## Uncovered lines
 
@@ -40,43 +40,43 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      17         final class Tcp
      18         {
      19             /** @param string|array<mixed> $address */
-+    20  1129x      public static function connect(string|array $address, int $port, ?TlsClient $tls = null, float|int|null $timeout = null): Connection
++    20  1130x      public static function connect(string|array $address, int $port, ?TlsClient $tls = null, float|int|null $timeout = null): Connection
      21             {
-+    22  1129x          if ($address === []) {
++    22  1130x          if ($address === []) {
 +    23     2x              throw new InvalidOption('address', 'takes an IP address or a list of at least one; resolve a host name to its addresses with psr-components/dns first');
      24                 }
      25
-+    26  1127x          return self::dial(array_map(static fn(mixed $each): Endpoint => is_string($each)
-+    27  1127x              ? Endpoint::tcp($each, $port, 'address')
-+    28  1127x              : throw new InvalidOption('address', sprintf('takes IP addresses as strings, not %s; resolve a host name to its addresses with psr-components/dns first', get_debug_type($each))), is_string($address) ? [$address] : array_values($address)), $tls, $timeout);
++    26  1128x          return self::dial(array_map(static fn(mixed $each): Endpoint => is_string($each)
++    27  1128x              ? Endpoint::tcp($each, $port, 'address')
++    28  1128x              : throw new InvalidOption('address', sprintf('takes IP addresses as strings, not %s; resolve a host name to its addresses with psr-components/dns first', get_debug_type($each))), is_string($address) ? [$address] : array_values($address)), $tls, $timeout);
      29             }
      30
-+    31   801x      public static function listen(string $host, int $port, int $backlog = 4_096, bool $reusePort = false): Listener
++    31   819x      public static function listen(string $host, int $port, int $backlog = 4_096, bool $reusePort = false): Listener
      32             {
-+    33   801x          return self::open(Endpoint::tcp($host, $port, 'host', any: true), $backlog, $reusePort);
++    33   819x          return self::open(Endpoint::tcp($host, $port, 'host', any: true), $backlog, $reusePort);
      34             }
      35
      36             /** @param non-empty-list<Endpoint> $to */
-+    37  1096x      private static function dial(array $to, ?TlsClient $tls, float|int|null $timeout): Connection
++    37  1097x      private static function dial(array $to, ?TlsClient $tls, float|int|null $timeout): Connection
      38             {
-+    39  1096x          $strand = Loop::strand();
++    39  1097x          $strand = Loop::strand();
      40
-+    41  1096x          if (!$strand instanceof Strand) {
++    41  1097x          if (!$strand instanceof Strand) {
 +    42    10x              return Loop::outside(static fn(): Connection => self::dial($to, $tls, $timeout));
      43                 }
      44
-+    45  1096x          $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
-+    46  1096x          $outcome = Attempts::race($strand->loop->operations(), $to, $until);
++    45  1097x          $until = Socket::deadline($timeout === null ? null : Options::nanoseconds('timeout', $timeout));
++    46  1097x          $outcome = Attempts::race($strand->loop->operations(), $to, $until);
      47
-+    48  1045x          if (!$outcome instanceof Socket) {
++    48  1046x          if (!$outcome instanceof Socket) {
 +    49    24x              throw new TimedOut((float) $timeout, 'connect', $outcome);
      50                 }
      51
-+    52  1021x          $connection = new Connection($outcome);
++    52  1022x          $connection = new Connection($outcome);
      53
-+    54  1021x          if ($tls instanceof TlsClient) {
++    54  1022x          if ($tls instanceof TlsClient) {
      55                     try {
-+    56   136x                  $connection->handshake($strand, $tls, $until, $timeout);
++    56   137x                  $connection->handshake($strand, $tls, $until, $timeout);
 +    57    55x              } catch (Throwable $failed) {
 +    58    54x                  $connection->close();
      59
@@ -84,24 +84,24 @@ Lines starting with + (green) ran during the tests, lines starting with - (red) 
      61                     }
      62                 }
      63
-+    64   967x          return $connection;
++    64   968x          return $connection;
      65             }
      66
-+    67   800x      private static function open(Endpoint $at, int $backlog, bool $reusePort): Listener
++    67   818x      private static function open(Endpoint $at, int $backlog, bool $reusePort): Listener
      68             {
-+    69   800x          if ($backlog < 1) {
++    69   818x          if ($backlog < 1) {
 +    70     1x              throw new InvalidOption('backlog', sprintf('must be at least 1, not %d', $backlog));
      71                 }
      72
-+    73   799x          $strand = Loop::strand();
++    73   817x          $strand = Loop::strand();
      74
-+    75   799x          if (!$strand instanceof Strand) {
++    75   817x          if (!$strand instanceof Strand) {
 +    76     9x              return Loop::outside(static fn(): Listener => self::open($at, $backlog, $reusePort));
      77                 }
      78
-+    79   799x          $operations = $strand->loop->operations();
++    79   817x          $operations = $strand->loop->operations();
      80
-+    81   799x          return new Listener($operations->listen($at, $backlog, $reusePort), $operations);
++    81   817x          return new Listener($operations->listen($at, $backlog, $reusePort), $operations);
      82             }
      83         }
 ```
