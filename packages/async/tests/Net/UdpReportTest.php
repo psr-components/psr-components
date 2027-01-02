@@ -77,6 +77,8 @@ function reportTakenAfterTheWake(Closure $path, Closure $ready, Closure $run, ?C
     }, timeout: 8)));
 }
 
+$linuxLoopbackOnly = 'skips on every family but Linux (Darwin, BSD, Solaris, Windows and Unknown): the second refusal must be back before the receive runs, which only Linux loopback does';
+
 afterEach(function (): void {
     gc_collect_cycles();
 });
@@ -595,6 +597,44 @@ it('throws the second of two refusals at a waiting receive after the caller\'s o
     expect($seen)->toBe([true, 'send', true, $reason])->and($elapsed)->toBeLessThan(1.0);
 })->with(Paths::inferred())->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Linux', 'macOS sends a second port-unreachable message on loopback only after about 100 ms');
 
+it('throws a second refusal that arrives in the turn in which another task\'s send took the first at a receive that waits, in under 1 s of its 10 s timeout', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$seen, $elapsed] = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
+        $closed = Udp::bind('127.0.0.1', 0);
+        $port = (int) substr((string) strrchr($closed->local, ':'), 1);
+        $closed->close();
+        $client = $ready(Udp::connect('127.0.0.1', $port));
+        $began = hrtime(true);
+        $receiving = $scope->spawn(static function () use ($client): string {
+            try {
+                return $client->receive(timeout: 10) ?? 'null';
+            } catch (PeerUnreachable $unreachable) {
+                return $unreachable->reason;
+            }
+        });
+        $sent = [];
+        $sending = $scope->spawn(static function () use ($client, &$sent): void {
+            Task::sleep(0.01);
+
+            try {
+                $client->send('y', timeout: 1);
+                $sent[] = 'sent';
+            } catch (PeerUnreachable) {
+                $sent[] = 'send';
+            }
+
+            $sent[] = $client->send('z', timeout: 1);
+        });
+        Task::pass();
+        $seen = [$client->send('x', timeout: 1)];
+        usleep(40_000);
+        $sending->await();
+
+        return [[...$seen, ...$sent, $receiving->await()], (hrtime(true) - $began) / 1_000_000_000];
+    }, timeout: 15)));
+
+    expect($seen)->toBe([true, 'send', true, $reason])->and($elapsed)->toBeLessThan(1.0);
+})->with(Paths::inferred())->with(Backends::runners())->skip(PHP_OS_FAMILY !== 'Linux', $linuxLoopbackOnly);
+
 it('throws at a wake with nothing to read that comes after the caller\'s own send took an earlier report', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
     $seen = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
         $closed = Udp::bind('127.0.0.1', 0);
@@ -775,6 +815,12 @@ it('asks the driver nothing when another task\'s send took the report since the 
 
     expect([$thrown, $received, Readability::$flaggings])->toBe([['send'], 'back', 0]);
 })->with(Paths::inferred())->with(Readability::saying(true));
+
+it('throws at a wake after another task\'s send took the report when the driver then says the socket is readable and the read finds nothing, and asks the driver nothing about the wake', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    [$thrown, $received] = reportTakenAfterTheWake($path, $ready, $run);
+
+    expect([$thrown, $received, Readability::$flaggings])->toBe([['send', 'receive'], null, 0]);
+})->with(Paths::inferred())->with(Readability::readableWithNothingToRead());
 
 it('asks the driver nothing at timeout 0', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
     [$caught, $flaggings] = $path(static fn(): array => $run(static function () use ($ready): array {

@@ -168,7 +168,7 @@ final readonly class StreamOperations implements Operations
         $imported = $socket->imported;
         $address = $to instanceof Endpoint && $socket->remote === null ? $to->label : '';
         $fulls = 0;
-        $retried = false;
+        $unstamped = null;
 
         for (;;) {
             if ($imported instanceof \Socket) {
@@ -207,11 +207,14 @@ final readonly class StreamOperations implements Operations
             }
 
             if ($long) {
-                if ($retried) {
+                if ($unstamped !== null) {
+                    $socket->reportedIn = $unstamped;
+
                     throw new InvalidOption('datagram', sprintf('is %d bytes, more than this socket sends in one datagram (%s); send smaller datagrams', strlen($datagram), $warning));
                 }
 
-                $retried = true;
+                $unstamped = $socket->reportedIn;
+                $socket->reportedIn = Loop::$polls;
 
                 continue;
             }
@@ -269,24 +272,23 @@ final readonly class StreamOperations implements Operations
             $stream = $socket->stream;
 
             for (;;) {
-                $readable = $told ? true : $strand->loop->readable($stream);
+                $stale = $told && $socket->reportedIn >= $strand->polled;
+                $readable = $told && !$stale ? true : $strand->loop->readable($stream);
 
-                if ($readable === false) {
+                if ($readable !== false) {
+                    $datagram = @stream_socket_recvfrom($stream, $limit);
+
+                    if ($datagram !== false) {
+                        return $datagram;
+                    }
+
+                    if ($readable === true && (!$told || $stale || $strand->loop->flagged($stream) !== false)) {
+                        throw self::unreachable($socket, self::UNKNOWN);
+                    }
+                }
+
+                if (!$told) {
                     return null;
-                }
-
-                $datagram = @stream_socket_recvfrom($stream, $limit);
-
-                if ($datagram !== false) {
-                    return $datagram;
-                }
-
-                if ($readable === null) {
-                    return null;
-                }
-
-                if (!$told || ($socket->reportedIn < $strand->polled && $strand->loop->flagged($stream) !== false)) {
-                    throw self::unreachable($socket, self::UNKNOWN);
                 }
 
                 $told = self::heed($strand, $socket, $until, $or, true);

@@ -443,6 +443,38 @@ it('sends a datagram once more when the system refuses it as too long only becau
     expect($seen)->toBe([true, 'second']);
 })->with(Paths::all())->with(Backends::runners())->skip(Forger::unavailable() !== null, (string) Forger::unavailable());
 
+it('returns the peer\'s answer to a receive that waits when the send that a forged ICMP message woke it for succeeds on its second try', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    $seen = $path(static fn(): array => $run(static fn(): array => Scope::open(static function (Scope $scope) use ($ready): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = $ready(Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1)));
+        $client->send('first', timeout: 1);
+        $peer->receiveFrom(timeout: 1);
+        $receiving = $scope->spawn(static function () use ($client): string {
+            try {
+                return $client->receive(timeout: 2) ?? 'null';
+            } catch (PeerUnreachable $unreachable) {
+                return $unreachable->reason;
+            }
+        });
+        $sending = $scope->spawn(static function () use ($client): bool {
+            Task::sleep(0.01);
+
+            return $client->send('second', timeout: 1);
+        });
+        Task::pass();
+        Forger::tooBig($client->local, $peer->local);
+        usleep(40_000);
+        $seen = [$sending->await()];
+        Task::sleep(0.05);
+        $peer->send('answer', $client->local, timeout: 1);
+        $seen[] = $receiving->await();
+
+        return $seen;
+    }, timeout: 4)));
+
+    expect($seen)->toBe([true, 'answer']);
+})->with(Paths::inferred())->with(Backends::runners())->skip(Forger::unavailable() !== null, (string) Forger::unavailable());
+
 it('refuses a datagram too long to send from a connected socket, and sends the next one', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
     $seen = $path(static fn(): array => $run(static function () use ($ready): array {
         $peer = Udp::bind('127.0.0.1', 0);

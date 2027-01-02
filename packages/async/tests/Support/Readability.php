@@ -30,6 +30,9 @@ final class Readability implements Driver
     /** @var list<?bool> */
     public static array $flags = [];
 
+    /** @var list<bool> */
+    public static array $answers = [];
+
     private ?object $early = null;
 
     private bool $wokeEarly = false;
@@ -39,8 +42,9 @@ final class Readability implements Driver
     /**
      * @param list<bool> $script
      * @param list<?bool> $flags
+     * @param list<bool> $answers
      */
-    public function __construct(private readonly Driver $inner, array $script, array $flags = [])
+    public function __construct(private readonly Driver $inner, array $script, array $flags = [], array $answers = [])
     {
         self::$asked = 0;
         self::$questions = 0;
@@ -48,6 +52,7 @@ final class Readability implements Driver
         self::$pauses = [];
         self::$flaggings = 0;
         self::$flags = $flags;
+        self::$answers = $answers;
         $this->returned = hrtime(true);
     }
 
@@ -75,17 +80,24 @@ final class Readability implements Driver
         return self::runners([], self::said($flag), [$flag]);
     }
 
+    /** @return array<string, array{Closure(Closure): mixed}> */
+    public static function readableWithNothingToRead(): array
+    {
+        return self::runners([], 'the driver saying once that the socket is readable now', [], [true]);
+    }
+
     /**
      * @param list<bool> $script
      * @param list<?bool> $flags
+     * @param list<bool> $answers
      *
      * @return array<string, array{Closure(Closure): mixed}>
      */
-    private static function runners(array $script, string $name, array $flags = []): array
+    private static function runners(array $script, string $name, array $flags = [], array $answers = []): array
     {
         return [
-            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $script, $flags), Backend::Select)->run($main)],
-            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $script, $flags), Backend::Poll)->run($main)],
+            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $script, $flags, $answers), Backend::Select)->run($main)],
+            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $script, $flags, $answers), Backend::Poll)->run($main)],
         ];
     }
 
@@ -136,6 +148,10 @@ final class Readability implements Driver
     public function readable(mixed $stream): ?bool
     {
         ++self::$questions;
+
+        if (self::$answers !== []) {
+            return array_shift(self::$answers);
+        }
 
         return $this->inner->readable($stream);
     }
