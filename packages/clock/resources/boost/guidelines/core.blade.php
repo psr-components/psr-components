@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/clock
 
-PSR-20 clocks for PHP 8.5. `SystemClock` reports UTC whatever `date.timezone` says and can sleep, and `FakeClock` never blocks: its `sleep()` moves its time forward and records the wait, so retry and expiry tests run instantly and can assert on every wait.
+**PSR-20 clocks for PHP 8.5, with a fake that makes every wait instant.** `SystemClock` reports UTC whatever `date.timezone` says, and can sleep. `FakeClock` never blocks: its `sleep()` moves its time forward and records the wait.
 
 ### Quickstart
 
@@ -19,11 +19,11 @@ Type your code against `ClockInterface`, or `SleepingClock` when it waits, and p
 
 ### Usage
 
-- `SleepingClock` extends PSR-20's `ClockInterface` with `sleep(float|int $seconds)`. Wait through it instead of calling `sleep()` or `usleep()`, so a `FakeClock` can skip the wait. Other psr-components packages wait through any clock that implements it.
+- `SleepingClock` extends PSR-20's `ClockInterface` with `sleep(float|int $seconds)`. Wait through it instead of `sleep()` or `usleep()`, so a `FakeClock` can skip the wait.
 - `SystemClock::sleep()` sleeps at least the time you ask, even when a signal interrupts it.
 - A duration must be finite and from 0 to `InvalidDuration::MAXIMUM_SECONDS` (about 292,000 years). A clock of your own may throw `new InvalidDuration($seconds, Operation::Sleep)` for one it can't take.
-- `Waiting::wait($clock, $seconds)` waits safely from code that may run in a fiber. Outside fibers it blocks; inside a fiber run by a `Scheduler` registered with `Waiting::within()`, it suspends only that fiber; inside any other fiber it returns `false` without waiting.
-- Implement `VirtualClock`, which extends `SleepingClock`, only on a clock whose `sleep()` moves its own time instead of blocking, as `FakeClock` does. `advance($by)` moves time without recording a sleep, so a scheduler that overlaps sleeps can jump to the next timer. `record($seconds)` records a sleep for `assertSlept()` without moving time, so the scheduler can report each sleep it overlapped.
+- `Waiting::wait($clock, $seconds)` waits from code that may run in a fiber. Outside a fiber, it blocks. In a fiber run by a `Scheduler` registered with `Waiting::within()`, it suspends only that fiber. In any other fiber, it returns `false` and doesn't wait.
+- Implement `VirtualClock`, which extends `SleepingClock`, only on a clock whose `sleep()` moves its own time instead of blocking, as `FakeClock`'s does. A scheduler that overlaps sleeps calls `advance($by)` to move time without a recorded sleep, and `record($seconds)` to record a sleep for `assertSlept()` without moving time.
 
 ### Testing
 
@@ -40,7 +40,7 @@ $clock->assertSlept(2, times: 1);
 $clock->assertNotSlept(fn(float $seconds): bool => $seconds > 5);
 </code-snippet>
 
-Time moves only through `sleep()`, `advance()` and `set()`, and only `sleep()` is recorded for `assertSlept()`, `assertNotSlept()` and `assertNothingSlept()`.
+Time moves only through `sleep()`, `advance()` and `set()`. The fake records only `sleep()` for `assertSlept()`, `assertNotSlept()` and `assertNothingSlept()`. A failed assertion throws `Testing\AssertionFailed`, an `AssertionError`. A negative `times` or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
 
 ### Best practices
 

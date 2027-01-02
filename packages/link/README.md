@@ -1,6 +1,10 @@
 # psr-components/link
 
-PSR-13 links for PHP 8.5, with an RFC 8288 `Link` header parser that never throws on what a server sends and a writer whose output always parses back. A link that can't be written, such as one with a line break in its title, is refused when you build it. It parses and writes headers faster than symfony/web-link ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#link)).
+**PSR-13 links for PHP 8.5, with an RFC 8288 `Link` header parser and writer.** The parser never throws on what a server sends, and the writer's output always parses back.
+
+- **Pagination in one call.** `Links::from($response, $base)->href('next')` reads every `Link` header of a PSR-7 message and resolves relative hrefs against the base URI.
+- **A link you build cannot inject a header.** `Link` throws `InvalidLink` for anything a header cannot carry.
+- **Fast.** It parses GitHub's four pagination links in 1.91 μs, against 2.38 μs for symfony/web-link, and writes five links in 1.72 μs, against 1.92 μs ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#link)).
 
 ## Installation
 
@@ -26,7 +30,7 @@ $response = new Links(
 
 ## Usage
 
-- `Link` throws `InvalidLink` for anything a header can't carry, including a line break, NUL byte or invalid UTF-8 in the href or a value, so a link you build can't inject a header.
+- `InvalidLink` covers a line break, NUL byte or invalid UTF-8 in the href or a value.
 - Unserializing a `Link` checks every value again, so a tampered cache payload throws instead of producing a bad link.
 - `Links::from()` skips a link it can't read and keeps the rest. Its only exception is `InvalidBaseUri`, for a base without a scheme.
 - Registered relations are lower-cased (`Next` becomes `next`). A relation containing `:` is a URI and is kept and compared exactly.

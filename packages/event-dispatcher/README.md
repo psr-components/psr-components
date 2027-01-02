@@ -1,6 +1,12 @@
 # psr-components/event-dispatcher
 
-PSR-14 event dispatching for PHP 8.5. Listeners are matched by their parameter type, so a listener for an interface hears every event that implements it, and a listener that can't receive its event is rejected when you register it, not when the event fires. `NullEventDispatcher` is a do-nothing default for libraries, and `FakeEventDispatcher` asserts on dispatched events. `EventDispatcher` is slightly faster than symfony/event-dispatcher on every benchmark ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#event-dispatcher)).
+**PSR-14 events for PHP 8.5, matched by the type a listener asks for.** A listener hears the events that match its parameter type, so a listener for an interface hears every event that implements it.
+
+- **The parameter type is the subscription.** `$listeners->listen(function (OrderPlaced $event): void {})` is the whole registration.
+- **Mistakes fail at registration.** A listener that cannot receive its event throws `InvalidListener`, and the message says how to fix it.
+- **Subscribers by attribute.** `subscribe()` registers every public method marked `#[Listener]`, with priorities.
+- **Defaults for libraries and tests.** `NullEventDispatcher` does nothing, and `FakeEventDispatcher` asserts on what your code dispatched.
+- **Fast.** `EventDispatcher` is slightly faster than symfony/event-dispatcher on every benchmark: a dispatch to ten listeners takes 0.32 μs, against 0.35 μs ([benchmarks](https://github.com/psr-components/psr-components/blob/main/docs/benchmarks.md#event-dispatcher)).
 
 ## Installation
 
@@ -68,7 +74,7 @@ new OrdersApi($events)->place('A-1001');
 $events->assertDispatched(OrderPlaced::class, fn(OrderPlaced $event): bool => $event->orderId === 'A-1001', times: 1);
 ```
 
-`assertDispatched()`, `assertNotDispatched()` and `assertNothingDispatched()` match by class or interface, and the fake calls no listeners unless you pass it a listener provider.
+`assertDispatched()`, `assertNotDispatched()` and `assertNothingDispatched()` match by class or interface. The fake calls no listeners unless you pass it a listener provider. A failed assertion throws `Testing\AssertionFailed`, an `AssertionError`. An unknown class, a negative `times` or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
 
 ## Errors
 
@@ -76,7 +82,7 @@ $events->assertDispatched(OrderPlaced::class, fn(OrderPlaced $event): bool => $e
 | ----------------- | ----------------------------------------------------------------------------- |
 | `InvalidListener` | a listener or subscriber can't receive events; the message says how to fix it |
 
-`InvalidListener` extends `InvalidArgumentException`. A failed fake assertion throws `Testing\AssertionFailed`, an `AssertionError`, and an unknown class, a negative count or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
+`InvalidListener` extends `InvalidArgumentException`.
 
 ---
 

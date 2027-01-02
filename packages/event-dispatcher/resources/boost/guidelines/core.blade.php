@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/event-dispatcher
 
-PSR-14 event dispatching for PHP 8.5. Listeners are matched by their parameter type, so a listener for an interface hears every event that implements it, and a listener that can't receive its event is rejected when you register it, not when the event fires. `NullEventDispatcher` is a do-nothing default for libraries, and `FakeEventDispatcher` asserts on dispatched events.
+**PSR-14 events for PHP 8.5, matched by the type a listener asks for.** A listener hears the events that match its parameter type, so a listener for an interface hears every event that implements it.
 
 ### Quickstart
 
@@ -63,7 +63,7 @@ new OrdersApi($events)->place('A-1001');
 $events->assertDispatched(OrderPlaced::class, fn(OrderPlaced $event): bool => $event->orderId === 'A-1001', times: 1);
 </code-snippet>
 
-`assertDispatched()`, `assertNotDispatched()` and `assertNothingDispatched()` match by class or interface, and the fake calls no listeners unless you pass it a listener provider.
+`assertDispatched()`, `assertNotDispatched()` and `assertNothingDispatched()` match by class or interface. The fake calls no listeners unless you pass it a listener provider. A failed assertion throws `Testing\AssertionFailed`, an `AssertionError`. An unknown class, a negative `times` or a closure that doesn't return a bool throws `Testing\InvalidExpectation`.
 
 ### Best practices
 

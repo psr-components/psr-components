@@ -1,7 +1,7 @@
 @verbatim
 ## psr-components/http-factory
 
-PSR-17 HTTP factories for PHP 8.5. One `HttpFactory` implements all six factory interfaces and builds psr-components/http-message objects.
+**All six PSR-17 factories for PHP 8.5 in one class.** `HttpFactory` builds psr-components/http-message objects and validates as they do.
 
 ### Quickstart
 
@@ -15,11 +15,8 @@ $request = $factory->createRequest('POST', 'https://api.example.com/users')
     ->withBody($factory->createStream('{"name":"Ada"}'));
 </code-snippet>
 
-Pass the same instance wherever a library asks for a `RequestFactoryInterface`, `ResponseFactoryInterface`, `ServerRequestFactoryInterface`, `StreamFactoryInterface`, `UploadedFileFactoryInterface` or `UriFactoryInterface`.
-
 ### Usage
 
-- Arguments are validated by http-message, so a bad method, status code, URI or header throws the same exception as `new`.
 - `createServerRequest()` stores `$serverParams` as given and reads no headers from them. To build a request from `$_SERVER`, use `ServerRequest::fromGlobals()`.
 - `createStreamFromFile()` opens any stream wrapper, including `php://`, so never pass it a path from a client.
 
