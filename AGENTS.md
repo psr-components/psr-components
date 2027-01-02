@@ -140,6 +140,10 @@ To publish a new package:
 5. Add the job to `split.yml`.
 6. Add the package to `packages/all/composer.json`. The validator requires `all` to list exactly the packages that have a split job.
 7. Submit the repository to Packagist.
+8. Set the repository's description to the `description` in the package's `composer.json`, and its topics to the `keywords` plus `php`.
+9. Protect `main` as the other package repositories do, and add the `Immutable tags` ruleset.
+
+The `Immutable tags` ruleset blocks the update and the deletion of every tag. The organization attaches its `GitHub recommended` security configuration to each new repository.
 
 Tag a release only after every package in it is on Packagist.
 

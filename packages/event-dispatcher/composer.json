@@ -13,7 +13,9 @@
     "events",
     "listeners",
     "attributes",
-    "fake"
+    "fake",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

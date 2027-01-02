@@ -1,6 +1,6 @@
 {
   "name": "psr-components/dns",
-  "description": "A non-blocking DNS resolver for PHP 8.5: host names to addresses and any record type, with the system's own answer where it can be had without blocking.",
+  "description": "A non-blocking DNS resolver for PHP 8.5 that asks the system's own service: host names to addresses in the order to try them, any record type, and a fake for tests.",
   "license": [
     "MIT",
     "Apache-2.0"
@@ -8,9 +8,14 @@
   "type": "library",
   "keywords": [
     "dns",
+    "dns-resolver",
+    "dns-client",
     "resolver",
     "async",
-    "non-blocking"
+    "non-blocking",
+    "fake",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

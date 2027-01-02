@@ -14,7 +14,9 @@
     "request-handler",
     "pipeline",
     "emitter",
-    "fake"
+    "fake",
+    "testing",
+    "psr-components"
   ],
   "authors": [
     {

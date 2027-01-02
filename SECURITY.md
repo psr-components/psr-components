@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Open [a private security advisory](https://github.com/psr-components/psr-components/security/advisories/new) on the monorepo. Don't open a public issue or pull request. Don't report through a package repository, which is a read-only copy.
+Open [a private security advisory](https://github.com/psr-components/psr-components/security/advisories/new) on the monorepo. Don't open a public issue or pull request. A package repository is a read-only copy. A report opened there reaches us too, and we move it to the monorepo.
 
 Include:
 
