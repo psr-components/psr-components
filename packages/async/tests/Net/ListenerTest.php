@@ -448,6 +448,13 @@ it('never gives a listener on :: a connection made to 127.0.0.1 at its port', fu
     $seen = $run(static function () use ($held): array {
         $listener = Tcp::listen('::', 0);
         $holder = $held ? @stream_socket_server('tcp://127.0.0.1:' . $listener->port) : false;
+
+        for ($tries = 1; $held && $holder === false && $tries < 10; ++$tries) {
+            $listener->close();
+            $listener = Tcp::listen('::', 0);
+            $holder = @stream_socket_server('tcp://127.0.0.1:' . $listener->port);
+        }
+
         $taken = false;
 
         try {

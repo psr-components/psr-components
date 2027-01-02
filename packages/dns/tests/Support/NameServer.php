@@ -27,6 +27,9 @@ final class NameServer
 
     public int $ended = 0;
 
+    /** @var array<string, resource> */
+    private static array $held = [];
+
     /** @param Closure(Query): (string|list<string>|Closure|null) $script */
     private function __construct(string $address, public readonly int $port, private readonly Closure $script)
     {
@@ -42,6 +45,10 @@ final class NameServer
     public static function serve(Closure $script, Closure $body, string $address = '127.0.0.1', int $port = 0, ?Listener $listener = null): mixed
     {
         return Scope::open(static function (Scope $scope) use ($script, $body, $address, $port, $listener): mixed {
+            if ($listener instanceof Listener) {
+                self::release($address, (int) $listener->port);
+            }
+
             [$listener, $udp] = $listener instanceof Listener ? [$listener, Udp::bind($address, (int) $listener->port)] : self::bind($address, $port);
             $server = new self($address, (int) $listener->port, $script);
             $scope->spawn(static function () use ($server, $udp): void {
@@ -61,12 +68,70 @@ final class NameServer
         }, timeout: 10);
     }
 
-    public static function reserve(string $address = '127.0.0.1'): Listener
+    public static function reserve(string $address = '127.0.0.1', int $port = 0): Listener
     {
-        [$listener, $udp] = self::bind($address, 0);
-        $udp->close();
+        for ($tries = 1; ; ++$tries) {
+            $listener = Tcp::listen($address, $port);
+            $number = (int) $listener->port;
+            $bound = str_contains($address, ':') ? '[' . $address . ']' : $address;
+            $held = @stream_socket_client(
+                'udp://' . $bound . ':9',
+                $code,
+                $message,
+                context: stream_context_create(['socket' => ['bindto' => $bound . ':' . $number]]),
+            );
 
-        return $listener;
+            if ($held !== false) {
+                self::$held[$address . ' ' . $number] = $held;
+
+                return $listener;
+            }
+
+            $listener->close();
+
+            if ($tries === 10 || $port !== 0) {
+                throw new ListenFailed($bound . ':' . $number, (string) $message);
+            }
+        }
+    }
+
+    /**
+     * @param non-empty-list<string> $addresses
+     *
+     * @return non-empty-list<Listener>
+     */
+    public static function reserveAll(array $addresses): array
+    {
+        for ($tries = 1; ; ++$tries) {
+            $listeners = [];
+
+            try {
+                foreach ($addresses as $address) {
+                    $listeners[] = self::reserve($address, $listeners === [] ? 0 : (int) $listeners[0]->port);
+                }
+
+                return $listeners;
+            } catch (ListenFailed $failed) {
+                foreach ($listeners as $index => $reserved) {
+                    self::release($addresses[$index], (int) $reserved->port);
+                    $reserved->close();
+                }
+
+                if ($tries === 10) {
+                    throw $failed;
+                }
+            }
+        }
+    }
+
+    private static function release(string $address, int $port): void
+    {
+        $key = $address . ' ' . $port;
+
+        if (isset(self::$held[$key])) {
+            fclose(self::$held[$key]);
+            unset(self::$held[$key]);
+        }
     }
 
     /** @return array{Listener, Udp} */
