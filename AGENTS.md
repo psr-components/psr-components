@@ -113,6 +113,11 @@ docker run --rm -v "$PWD":/app -w /app php:8.6-cli php vendor/bin/pest packages/
 - For the dns tests, use `packages/dns/tests`. To run both directories together, add `-d memory_limit=1G` after `php`.
 - A `PhpUnitIntegrationTest` fails there, because the PHPUnit process it starts needs `mbstring`.
 - On PHP 8.5, a stand-in over `stream_select()` (`packages/async/tests/Support/Poll`) takes the place of `Io\Poll`. Its `Context::$kqueue` makes it treat a regular file as kqueue does.
+- The tests that forge ICMP messages and UDP checksums need root on Linux with ext-sockets, and skip elsewhere. This command runs them:
+
+  ```sh
+  docker run --rm -v "$PWD":/app -w /app php:8.6-cli sh -c 'docker-php-ext-install sockets && php vendor/bin/pest packages/async/tests/Net --teamcity --filter="forged ICMP|fails its checksum"'
+  ```
 
 ## Layout
 
