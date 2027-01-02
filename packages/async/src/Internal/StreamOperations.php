@@ -217,7 +217,7 @@ final readonly class StreamOperations implements Operations
             }
 
             if (!$full) {
-                ++$socket->reports;
+                $socket->reportedIn = Loop::$polls;
 
                 if ($to instanceof Endpoint) {
                     throw new PeerUnreachable($to->address, $to->port ?? 0, $warning);
@@ -245,7 +245,6 @@ final readonly class StreamOperations implements Operations
             return $this->receiveFrom($strand, $socket, $limit, $until, $or)[0] ?? null;
         }
 
-        $reports = $socket->reports;
         $imported = $socket->imported;
 
         if ($imported === null) {
@@ -286,11 +285,10 @@ final readonly class StreamOperations implements Operations
                     return null;
                 }
 
-                if ($socket->reports === $reports) {
+                if (!$told || $socket->reportedIn < $strand->polled) {
                     throw self::unreachable($socket, self::UNKNOWN);
                 }
 
-                $reports = $socket->reports;
                 $told = self::heed($strand, $socket, $until, $or, true);
 
                 if ($told === null) {
