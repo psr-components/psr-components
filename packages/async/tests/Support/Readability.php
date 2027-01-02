@@ -25,17 +25,29 @@ final class Readability implements Driver
     /** @var list<int> */
     public static array $pauses = [];
 
+    public static int $flaggings = 0;
+
+    /** @var list<?bool> */
+    public static array $flags = [];
+
     private ?object $early = null;
+
+    private bool $wokeEarly = false;
 
     private int $returned;
 
-    /** @param list<bool> $script */
-    public function __construct(private readonly Driver $inner, array $script)
+    /**
+     * @param list<bool> $script
+     * @param list<?bool> $flags
+     */
+    public function __construct(private readonly Driver $inner, array $script, array $flags = [])
     {
         self::$asked = 0;
         self::$questions = 0;
         self::$script = $script;
         self::$pauses = [];
+        self::$flaggings = 0;
+        self::$flags = $flags;
         $this->returned = hrtime(true);
     }
 
@@ -51,17 +63,39 @@ final class Readability implements Driver
         return self::runners([true], 'readable once before anything is there');
     }
 
+    /** @return array<string, array{Closure(Closure): mixed}> */
+    public static function emptyThenSaying(?bool $flag): array
+    {
+        return self::runners([true], 'readable once before anything is there, then ' . self::said($flag), [$flag]);
+    }
+
+    /** @return array<string, array{Closure(Closure): mixed}> */
+    public static function saying(?bool $flag): array
+    {
+        return self::runners([], self::said($flag), [$flag]);
+    }
+
     /**
      * @param list<bool> $script
+     * @param list<?bool> $flags
      *
      * @return array<string, array{Closure(Closure): mixed}>
      */
-    private static function runners(array $script, string $name): array
+    private static function runners(array $script, string $name, array $flags = []): array
     {
         return [
-            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $script), Backend::Select)->run($main)],
-            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $script), Backend::Poll)->run($main)],
+            "{$name} select" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new SelectDriver(), $script, $flags), Backend::Select)->run($main)],
+            "{$name} poll" => [static fn(Closure $main): mixed => new Loop(null, null, 100_000_000, new self(new PollDriver(), $script, $flags), Backend::Poll)->run($main)],
         ];
+    }
+
+    private static function said(?bool $flag): string
+    {
+        return match ($flag) {
+            true => 'the driver saying it saw an error',
+            false => 'the driver saying it saw no error',
+            null => 'the driver saying it cannot tell',
+        };
     }
 
     #[Override]
@@ -107,11 +141,25 @@ final class Readability implements Driver
     }
 
     #[Override]
+    public function flagged(mixed $stream): ?bool
+    {
+        ++self::$flaggings;
+
+        if (self::$flags !== []) {
+            return array_shift(self::$flags);
+        }
+
+        return $this->wokeEarly ? null : $this->inner->flagged($stream);
+    }
+
+    #[Override]
     public function wait(?int $nanoseconds): array
     {
         $early = $this->early;
 
         try {
+            $this->wokeEarly = $early !== null;
+
             if ($early === null) {
                 if ($nanoseconds > 0 && $nanoseconds <= 50_000_000 && $this->inner->watching() === 0) {
                     $pause = Paused::milliseconds($nanoseconds, $nanoseconds + hrtime(true) - $this->returned, self::$pauses);

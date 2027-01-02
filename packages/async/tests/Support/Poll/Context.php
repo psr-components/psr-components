@@ -16,6 +16,9 @@ final class Context
 
     public static bool $kqueue = false;
 
+    /** @var array<int, bool> */
+    public static array $errors = [];
+
     /** @var array<int, int> */
     private static array $descriptors = [];
 
@@ -190,7 +193,11 @@ final class Context
 
         foreach ($read as $key => $stream) {
             if (!isset($sealed[$key]) || stream_get_meta_data($stream)['unread_bytes'] === 0) {
-                $triggered[$key][] = Event::Read;
+                $triggered[$key] = match (self::$errors[(int) $stream] ?? null) {
+                    true => [Event::Error],
+                    false => [Event::Read],
+                    null => [Event::Read, Event::Error],
+                };
             }
         }
 

@@ -11,7 +11,7 @@ The runtime waits on streams and timers through one of two backends, picked when
 
 `$runtime->backend` says which backend a runtime uses, and the runtime [logs](runtime.md#logging) it once. No setting chooses the backend. `Backend::Extension` is reserved for a C extension and is never picked in this release.
 
-To a program, the two backends differ only in speed, the descriptor limit, how soon a closed stream is noticed, what is thrown when the kernel refuses a stream, and the forking rules.
+To a program, the two backends differ only in speed, the descriptor limit, how soon a closed stream is noticed, what is thrown when the kernel refuses a stream, [a false UDP report](sockets.md#limits), and the forking rules.
 
 ## The 1,024-descriptor limit of `stream_select()`
 

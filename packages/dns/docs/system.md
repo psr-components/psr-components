@@ -73,7 +73,7 @@ Three clocks apply:
 
 A server whose port refuses a query is unreachable, and the client asks the next server at once. A lookup whose only server refuses throws `LookupFailed` with no pause between tries. A silent server still costs its whole `serverTimeout`, and a lookup that meets only silent servers throws `LookupTimedOut`.
 
-The system's report of a refused port is not authenticated. A forger must guess the source port of each try. A forged report acts as a real one, and never makes the resolver answer something false. The resolver [does not keep](caching.md#how-long-an-answer-is-kept) a failure whose every try found its server unreachable, so the next lookup asks again. Async's [sockets documentation](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/sockets.md#limits) describes the false report a socket can give at its first receive, or without ext-sockets.
+The system's report of a refused port is not authenticated. A forger must guess the source port of each try. A forged report acts as a real one, and never makes the resolver answer something false. The resolver [does not keep](caching.md#how-long-an-answer-is-kept) a failure whose every try found its server unreachable, so the next lookup asks again. Async's [sockets documentation](https://github.com/psr-components/psr-components/blob/main/packages/async/docs/sockets.md#limits) says when a socket can give a false report.
 
 ## Runtimes and forks
 

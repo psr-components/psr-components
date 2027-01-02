@@ -127,3 +127,13 @@ it('answers null, and warns of nothing, for a stream numbered 1,024 or higher', 
         posix_setrlimit(POSIX_RLIMIT_NOFILE, $soft, $hard);
     }
 })->skip(!function_exists('posix_setrlimit'), 'cannot raise the descriptor limit to 1,200');
+
+it('cannot tell whether a wait saw an error', function (): void {
+    $driver = new SelectDriver();
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    $driver->watch($a, false, $waiter);
+    fwrite($peer, 'x');
+
+    expect($driver->wait(0))->toBe([$waiter])->and($driver->flagged($a))->toBeNull();
+});

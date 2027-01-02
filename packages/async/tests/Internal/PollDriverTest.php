@@ -766,3 +766,100 @@ it('answers a question stream_select() can answer without making a context of Io
 
     expect($seen)->toBe([false, true])->and((fn(): array => [$this->context, $this->asking])->call($driver))->toBe([null, null]);
 });
+
+it('answers whether the wait that woke a reader saw an error, on Linux, also after another task watched the stream, unwatched it and asked whether it is readable', function (?bool $error, bool $flagged): void {
+    $driver = new PollDriver('Linux');
+    [$a, $peer] = Pairs::sockets();
+    [$other] = Pairs::sockets();
+    $waiter = new stdClass();
+    $driver->watch($a, false, $waiter);
+    fwrite($peer, 'x');
+
+    try {
+        if ($error !== null) {
+            Context::$errors[(int) $a] = $error;
+        }
+
+        $seen = [$driver->wait(0), $driver->flagged($a)];
+        $second = new stdClass();
+        $driver->watch($a, false, $second);
+        $driver->watch($a, true, $second);
+        $driver->unwatch($a, false, $second);
+        $driver->unwatch($a, true, $second);
+        $seen[] = $driver->readable($a);
+        $driver->watch($other, false, new stdClass());
+        $seen[] = $driver->flagged($a);
+    } finally {
+        Context::$errors = [];
+    }
+
+    expect($seen)->toBe([[$waiter], $flagged, true, $flagged]);
+})->with(['an error' => [true, true], 'no error' => [false, false], 'no entry' => [null, true]])->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in for Io\Poll, which can flag an error');
+
+it('cannot tell once it has settled a stream no one waits on', function (): void {
+    $driver = new PollDriver('Linux');
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    $driver->watch($a, false, $waiter);
+    fwrite($peer, 'x');
+
+    try {
+        Context::$errors[(int) $a] = true;
+        $seen = [$driver->wait(0), $driver->flagged($a), $driver->watching(), $driver->flagged($a)];
+    } finally {
+        Context::$errors = [];
+    }
+
+    expect($seen)->toBe([[$waiter], true, 0, null]);
+})->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in for Io\Poll, which can flag an error');
+
+it('cannot tell off Linux', function (?bool $error): void {
+    $driver = new PollDriver('Darwin');
+    [$a, $peer] = Pairs::sockets();
+    $waiter = new stdClass();
+    $driver->watch($a, false, $waiter);
+    fwrite($peer, 'x');
+
+    try {
+        if ($error !== null) {
+            Context::$errors[(int) $a] = $error;
+        }
+
+        $seen = [$driver->wait(0), $driver->flagged($a)];
+    } finally {
+        Context::$errors = [];
+    }
+
+    expect($seen)->toBe([[$waiter], null]);
+})->with(['an error' => [true], 'no error' => [false], 'no entry' => [null]])->skip(PHP_VERSION_ID >= 80_600, 'needs the stand-in for Io\Poll, which can flag an error');
+
+it('answers from the kernel, on Linux, that a connected UDP socket whose earlier datagram found a closed port has an error, and that one with a datagram has none, also after another task watched the stream, unwatched it and asked whether it is readable', function (): void {
+    $closed = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $address = (string) stream_socket_get_name($closed, false);
+    fclose($closed);
+    $refused = stream_socket_client("udp://{$address}");
+    fwrite($refused, 'x');
+    usleep(20_000);
+    $peer = stream_socket_server('udp://127.0.0.1:0', $code, $message, STREAM_SERVER_BIND);
+    $client = stream_socket_client('udp://' . stream_socket_get_name($peer, false));
+    stream_socket_sendto($peer, 'x', 0, (string) stream_socket_get_name($client, false));
+    Sockets::arrived($client, 'x');
+    $driver = new PollDriver();
+    $seen = [];
+
+    foreach (['refused' => $refused, 'with a datagram' => $client] as $name => $stream) {
+        $waiter = new stdClass();
+        $driver->watch($stream, false, $waiter);
+        $woken = $driver->wait(1_000_000_000) === [$waiter];
+        $first = $driver->flagged($stream);
+        $second = new stdClass();
+        $driver->watch($stream, false, $second);
+        $driver->watch($stream, true, $second);
+        $driver->unwatch($stream, false, $second);
+        $driver->unwatch($stream, true, $second);
+        $driver->readable($stream);
+        $seen[$name] = [$woken, $first, $driver->flagged($stream)];
+    }
+
+    expect($seen)->toBe(['refused' => [true, true, true], 'with a datagram' => [true, false, false]]);
+})->skip(PHP_VERSION_ID < 80_600 || PHP_OS_FAMILY !== 'Linux', 'needs Io\Poll of PHP 8.6 on Linux, where the kernel tells an error from a datagram');

@@ -17,6 +17,9 @@ interface Driver
     /** @param resource $stream */
     public function readable(mixed $stream): ?bool;
 
+    /** @param resource $stream */
+    public function flagged(mixed $stream): ?bool;
+
     /** @return list<object> */
     public function wait(?int $nanoseconds): array;
 

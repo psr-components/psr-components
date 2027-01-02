@@ -385,7 +385,7 @@ Make the `Signals` in the scope's body, before it serves. A spawned task first r
 - A read with no timeout waits without end for [a peer that vanishes](#a-peer-that-vanishes).
 - On OpenSSL 4, a TLS connection [reads nothing more](#reading-and-writing-over-tls) after a write found the peer gone.
 - At its first receive, and at every receive without ext-sockets, a connected UDP socket can report falsely or miss a report:
-  - A socket that the system reports readable with nothing to read throws `PeerUnreachable`. Linux reports that for a datagram that fails its checksum.
+  - Linux reports a socket readable with nothing to read for a datagram that fails its checksum. A receive that waits on `Io\Poll` on Linux waits on; any other receive throws `PeerUnreachable`.
   - On `stream_select()`, with a descriptor numbered 1,024 or higher, `receive(timeout: 0)` returns `null` for an error the system reports, and a receive that waits throws `DescriptorLimit`.
 - Three outcomes are recognized by the English text of the system's message. On glibc with a translated `LC_MESSAGES`:
   - `accept()` tries again, with pauses, until its timeout, where it would throw `ListenFailed` for a process out of file descriptors or memory.

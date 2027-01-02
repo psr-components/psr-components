@@ -285,7 +285,7 @@ final readonly class StreamOperations implements Operations
                     return null;
                 }
 
-                if (!$told || $socket->reportedIn < $strand->polled) {
+                if (!$told || ($socket->reportedIn < $strand->polled && $strand->loop->flagged($stream) !== false)) {
                     throw self::unreachable($socket, self::UNKNOWN);
                 }
 

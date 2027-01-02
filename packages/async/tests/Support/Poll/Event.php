@@ -8,4 +8,5 @@ enum Event
 {
     case Read;
     case Write;
+    case Error;
 }

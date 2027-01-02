@@ -140,6 +140,12 @@ final class PollDriver implements Driver
     }
 
     #[Override]
+    public function flagged(mixed $stream): ?bool
+    {
+        return $this->foresees ? null : ($this->watchers[(int) $stream] ?? null)?->hasTriggered(Event::Error);
+    }
+
+    #[Override]
     public function operations(): Operations
     {
         return $this->operations ??= new StreamOperations();

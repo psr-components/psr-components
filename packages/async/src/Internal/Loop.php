@@ -473,6 +473,12 @@ final class Loop implements Scheduler
     }
 
     /** @param resource $stream */
+    public function flagged(mixed $stream): ?bool
+    {
+        return ($this->driver ?? $this->driver())->flagged($stream);
+    }
+
+    /** @param resource $stream */
     public function callback(mixed $stream, bool $write, Closure $callback): void
     {
         $this->driver()->watch($stream, $write, $callback);
