@@ -168,6 +168,7 @@ final readonly class StreamOperations implements Operations
         $imported = $socket->imported;
         $address = $to instanceof Endpoint && $socket->remote === null ? $to->label : '';
         $fulls = 0;
+        $retried = false;
 
         for (;;) {
             if ($imported instanceof \Socket) {
@@ -183,7 +184,10 @@ final readonly class StreamOperations implements Operations
                     return true;
                 }
 
-                $warning = socket_strerror(socket_last_error($imported));
+                $error = socket_last_error($imported);
+                $warning = socket_strerror($error);
+                $long = $error === SOCKET_EMSGSIZE;
+                $full = $error === SOCKET_EWOULDBLOCK || $error === SOCKET_ENOBUFS;
             } else {
                 Warnings::start();
 
@@ -198,13 +202,21 @@ final readonly class StreamOperations implements Operations
                 }
 
                 $warning = trim((string) preg_replace('/\A\w+\(\): /', '', array_pop($caught) ?? ''));
+                $long = Warnings::tooLong($warning);
+                $full = Warnings::full($warning);
             }
 
-            if (Warnings::tooLong($warning)) {
-                throw new InvalidOption('datagram', sprintf('is %d bytes, more than this socket sends in one datagram (%s); send smaller datagrams', strlen($datagram), $warning));
+            if ($long) {
+                if ($retried) {
+                    throw new InvalidOption('datagram', sprintf('is %d bytes, more than this socket sends in one datagram (%s); send smaller datagrams', strlen($datagram), $warning));
+                }
+
+                $retried = true;
+
+                continue;
             }
 
-            if (!Warnings::full($warning)) {
+            if (!$full) {
                 ++$socket->reports;
 
                 if ($to instanceof Endpoint) {

@@ -15,7 +15,9 @@ use PsrComponents\Async\Io;
 use PsrComponents\Async\Net\Udp;
 use PsrComponents\Async\Scope;
 use PsrComponents\Async\Task;
+use PsrComponents\Async\Tests\Support\Backends;
 use PsrComponents\Async\Tests\Support\Binds;
+use PsrComponents\Async\Tests\Support\Forger;
 use PsrComponents\Async\Tests\Support\Paths;
 use PsrComponents\Async\Tests\Support\Scripted;
 use PsrComponents\Async\Tests\Support\ScriptedOperations;
@@ -425,6 +427,68 @@ it('refuses a datagram the system cannot send whole', function (Closure $run): v
         });
     });
 })->with(Binds::runners());
+
+it('sends a datagram once more when the system refuses it as too long only because an earlier datagram\'s path, as a forged ICMP message says, is too small', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    $seen = $path(static fn(): array => $run(static function () use ($ready): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = $ready(Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1)));
+        $client->send('first', timeout: 1);
+        $peer->receiveFrom(timeout: 1);
+        Forger::tooBig($client->local, $peer->local);
+        usleep(20_000);
+
+        return [$client->send('second', timeout: 1), $peer->receiveFrom(timeout: 1)[0] ?? null];
+    }));
+
+    expect($seen)->toBe([true, 'second']);
+})->with(Paths::all())->with(Backends::runners())->skip(Forger::unavailable() !== null, (string) Forger::unavailable());
+
+it('refuses a datagram too long to send from a connected socket, and sends the next one', function (Closure $path, string $reason, Closure $ready, Closure $run): void {
+    $seen = $path(static fn(): array => $run(static function () use ($ready): array {
+        $peer = Udp::bind('127.0.0.1', 0);
+        $client = $ready(Udp::connect('127.0.0.1', (int) substr((string) strrchr($peer->local, ':'), 1)));
+        $refused = null;
+
+        try {
+            $client->send(str_repeat('x', 70_000), timeout: 1);
+        } catch (InvalidOption $tooLong) {
+            $refused = $tooLong->option;
+        }
+
+        return [$refused, $client->send('small', timeout: 1), $peer->receiveFrom(timeout: 1)[0] ?? null];
+    }));
+
+    expect($seen)->toBe(['datagram', true, 'small']);
+})->with(Paths::all())->with(Backends::runners());
+
+it('answers false when the buffer of a socket that ext-sockets reads stays full for the whole timeout, and sends once there is room', function (Closure $run): void {
+    $seen = $run(static fn(): array => Scope::open(static function (Scope $scope): array {
+        [$near, $far] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_DGRAM, 0);
+        stream_set_blocking($far, false);
+        $udp = Paths::receivedTwice(Sockets::datagram($near));
+        $datagram = str_repeat('d', 1_200);
+        $sent = 0;
+
+        while ($udp->send($datagram, timeout: 0)) {
+            ++$sent;
+        }
+
+        $began = hrtime(true);
+        $late = $udp->send($datagram, timeout: 0.05);
+        $waited = hrtime(true) - $began;
+        $scope->spawn(static function () use ($far): void {
+            $drained = 0;
+
+            while (stream_socket_recvfrom($far, 65_535) !== false) {
+                ++$drained;
+            }
+        });
+
+        return [Sockets::imported($udp), $sent > 0, $late, $waited >= 50_000_000, $waited < 1_000_000_000, $udp->send($datagram, timeout: 1)];
+    }, timeout: 2));
+
+    expect($seen)->toBe([true, true, false, true, true, true]);
+})->with(Binds::runners())->skip(!extension_loaded('sockets'), 'ext-sockets is not loaded');
 
 it('throws PeerUnreachable when the system refuses a send from a bound socket, and sends to another peer afterwards', function (Closure $run): void {
     $seen = $run(static function (): array {
